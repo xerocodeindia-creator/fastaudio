@@ -3,7 +3,8 @@
 ~52 s, 9:16. This is the look every image reel from Reel Studio must match.
 
 ## Pace
-- Voice 1.25x, nonstop from frame 1. About 50 images for ~52 s of voice: a new image every ~0.9-1.2 s, cut on the spoken phrase.
+- Voice 1.25x, nonstop from frame 1.
+- **Rule: 1 image per second of the final (sped-up) video.** 50 s video = ~50 images, 100 s video = ~100 images. Cut on the spoken phrase, so each image lasts ~0.8-1.3 s.
 - Two infographic beats (~4 s each) on pure black: title pill on top, bars that grow on their words, value on top of each bar, label below, one red takeaway line.
 - The reel ends right after the last spoken line (short hold). No watermark, no end screen: the Instagram logo/handle seen in the downloaded reference was added by Instagram's download, not part of the edit.
 

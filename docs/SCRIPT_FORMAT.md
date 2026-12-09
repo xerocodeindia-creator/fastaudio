@@ -32,6 +32,6 @@ Body: one object or a list of objects in this shape.
 Rules
 - The scenes' `text` joined in order must equal the spoken words of `voice_text` (tags like `[curious]` removed).
 - Every `kind: "image"` scene (default) needs one image. Images are numbered in scene order among image scenes only: 01, 02, 03 ... `info` scenes need no image.
-- About one image per 0.9-1.2 s of fast voice (≈50 images for a 1-minute reel).
+- **1 image per second of the final video** (after the 1.25x speed-up): 50 s video = ~50 image scenes, 100 s = ~100. Estimate final seconds from the script length (≈3.4 spoken words per second at 1.25x) and split the text into that many scenes of 2-4 words each. Infographic scenes are extra and need no image.
 - `fx`: `embers` (warm sparks, hook / tension), `dust` (old / sepia scenes), `smoke` (light haze only), `none`.
 - `info.bars[].color`: `grey`, `red`, `green`, `gold`. `word` = the spoken word on which that bar grows.
