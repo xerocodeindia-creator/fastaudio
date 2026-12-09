@@ -1,0 +1,291 @@
+import hashlib, hmac, json, os, secrets, time, shutil, datetime
+from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form, Depends
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from . import db, worker
+from .engine import pipeline
+
+app = FastAPI(title="Reel Studio")
+STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+UP = os.path.join(db.DATA, "uploads"); os.makedirs(UP, exist_ok=True)
+
+
+# ---------- auth ----------
+def _secret():
+    s = db.get_setting("session_secret")
+    if not s:
+        s = secrets.token_hex(32); db.set_setting("session_secret", s)
+    return s
+
+
+def _hash(pw, salt):
+    return hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 200_000).hex()
+
+
+def _token(days=30):
+    exp = str(int(time.time()) + days * 86400)
+    return exp + "." + hmac.new(_secret().encode(), exp.encode(), "sha256").hexdigest()
+
+
+def _valid(tok):
+    try:
+        exp, sig = tok.split(".")
+        return int(exp) > time.time() and hmac.compare_digest(sig, hmac.new(_secret().encode(), exp.encode(), "sha256").hexdigest())
+    except Exception:
+        return False
+
+
+def user(request: Request):
+    if not _valid(request.cookies.get("rs", "")):
+        raise HTTPException(401, "Login karo")
+    return True
+
+
+def user_or_api(request: Request):
+    tok = request.headers.get("x-api-token", "")
+    api = db.get_setting("api_token")
+    if tok and api and hmac.compare_digest(tok, api):
+        return "api"
+    return user(request)
+
+
+@app.get("/")
+def index():
+    return FileResponse(os.path.join(STATIC, "index.html"), headers={"Cache-Control": "no-store"})
+
+
+@app.get("/api/me")
+def me(request: Request):
+    return {"setup": bool(db.get_setting("pw_hash")), "logged_in": _valid(request.cookies.get("rs", ""))}
+
+
+def _login_resp():
+    r = JSONResponse({"ok": True})
+    r.set_cookie("rs", _token(), max_age=30 * 86400, httponly=True, secure=True, samesite="lax")
+    return r
+
+
+@app.post("/api/setup")
+async def setup(request: Request):
+    if db.get_setting("pw_hash"):
+        raise HTTPException(400, "Password pehle se set hai")
+    pw = (await request.json()).get("password", "")
+    if len(pw) < 8:
+        raise HTTPException(400, "Password kam se kam 8 characters ka rakho")
+    salt = secrets.token_hex(8); db.set_setting("pw_salt", salt); db.set_setting("pw_hash", _hash(pw, salt))
+    if not db.get_setting("api_token"):
+        db.set_setting("api_token", secrets.token_urlsafe(32))
+    return _login_resp()
+
+
+_fails = {}
+
+
+@app.post("/api/login")
+async def login(request: Request):
+    ip = request.headers.get("x-real-ip") or request.client.host
+    n, t0 = _fails.get(ip, (0, 0))
+    if n >= 8 and time.time() - t0 < 900:
+        raise HTTPException(429, "Bahut galat try. 15 minute baad karo")
+    pw = (await request.json()).get("password", "")
+    if not hmac.compare_digest(_hash(pw, db.get_setting("pw_salt", "")), db.get_setting("pw_hash", "x")):
+        _fails[ip] = (n + 1, time.time()); raise HTTPException(401, "Galat password")
+    _fails.pop(ip, None)
+    return _login_resp()
+
+
+@app.post("/api/logout")
+def logout():
+    r = JSONResponse({"ok": True}); r.delete_cookie("rs"); return r
+
+
+# ---------- settings & channels ----------
+@app.get("/api/settings")
+def get_settings(_=Depends(user)):
+    k = db.get_setting("elevenlabs_key") or ""
+    return {"elevenlabs_key_set": bool(k), "elevenlabs_key_hint": ("..." + k[-4:]) if k else "",
+            "model_id": db.get_setting("model_id", "eleven_v3"), "default_voice_id": db.get_setting("default_voice_id", ""),
+            "bgm_vol": float(db.get_setting("bgm_vol", "0.22")), "api_token": db.get_setting("api_token", "")}
+
+
+@app.post("/api/settings")
+async def save_settings(request: Request, _=Depends(user)):
+    b = await request.json()
+    if b.get("elevenlabs_key"):
+        db.set_setting("elevenlabs_key", b["elevenlabs_key"].strip())
+    for k in ("model_id", "default_voice_id"):
+        if k in b:
+            db.set_setting(k, str(b[k]).strip())
+    if "bgm_vol" in b:
+        db.set_setting("bgm_vol", str(max(0.0, min(1.0, float(b["bgm_vol"])))))
+    if b.get("new_api_token"):
+        db.set_setting("api_token", secrets.token_urlsafe(32))
+    return {"ok": True}
+
+
+@app.get("/api/channels")
+def channels(_=Depends(user_or_api)):
+    return [dict(r) for r in db.q("select * from channels order by name")]
+
+
+@app.post("/api/channels")
+async def save_channel(request: Request, _=Depends(user)):
+    b = await request.json()
+    slug = "".join(c for c in b.get("slug", "").lower() if c.isalnum() or c in "-_")
+    if not slug:
+        raise HTTPException(400, "Channel ka slug chahiye")
+    db.ex("""insert into channels(slug,name,voice_id,speed,bgm,rules,per_day,active) values(?,?,?,?,?,?,?,?)
+          on conflict(slug) do update set name=excluded.name, voice_id=excluded.voice_id, speed=excluded.speed,
+          bgm=excluded.bgm, rules=excluded.rules, per_day=excluded.per_day, active=excluded.active""",
+          (slug, b.get("name") or slug, b.get("voice_id", ""), float(b.get("speed", 1.25)), int(bool(b.get("bgm", True))),
+           b.get("rules", ""), int(b.get("per_day", 3)), int(bool(b.get("active", True)))))
+    return {"ok": True}
+
+
+@app.delete("/api/channels/{slug}")
+def del_channel(slug: str, _=Depends(user)):
+    db.ex("delete from channels where slug=?", (slug,)); return {"ok": True}
+
+
+# ---------- scripts ----------
+def _summary(r):
+    d = json.loads(r["data"])
+    imgs = len([s for s in d.get("scenes", []) if s.get("kind", "image") != "info"])
+    return {"id": r["id"], "channel": r["channel"], "title": r["title"], "day": r["day"], "status": r["status"],
+            "created": r["created"], "images": imgs, "target_seconds": d.get("target_seconds")}
+
+
+@app.get("/api/scripts")
+def list_scripts(channel: str = "", status: str = "", _=Depends(user_or_api)):
+    sql, args = "select * from scripts where 1=1", []
+    if channel:
+        sql += " and channel=?"; args.append(channel)
+    if status:
+        sql += " and status=?"; args.append(status)
+    sql += " order by id desc limit 300"
+    return [_summary(r) for r in db.q(sql, args)]
+
+
+@app.get("/api/recent_titles")
+def recent_titles(days: int = 60, _=Depends(user_or_api)):
+    since = time.time() - days * 86400
+    return [{"channel": r["channel"], "title": r["title"], "topic": json.loads(r["data"]).get("topic", "")}
+            for r in db.q("select channel,title,data from scripts where created>? order by id desc", (since,))]
+
+
+@app.get("/api/scripts/{sid}")
+def get_script(sid: int, _=Depends(user)):
+    r = db.q("select * from scripts where id=?", (sid,), one=True)
+    if not r:
+        raise HTTPException(404)
+    out = _summary(r); out["data"] = json.loads(r["data"])
+    out["jobs"] = [dict(j) for j in db.q("select id,kind,status,stage,progress,error,created,finished from jobs where script_id=? order by id desc", (sid,))]
+    return out
+
+
+def _validate(d):
+    for k in ("channel", "title", "voice_text", "scenes"):
+        if not d.get(k):
+            raise HTTPException(400, f"'{k}' missing")
+    try:
+        pipeline.check_script(d)
+    except pipeline.JobError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/scripts")
+async def add_scripts(request: Request, who=Depends(user_or_api)):
+    b = await request.json()
+    items = b if isinstance(b, list) else [b]
+    ids = []
+    for d in items:
+        _validate(d)
+        ids.append(db.ex("insert into scripts(channel,title,created,day,status,data) values(?,?,?,?,?,?)",
+                         (d["channel"], d["title"], time.time(), d.get("day") or datetime.date.today().isoformat(), "new", json.dumps(d, ensure_ascii=False))))
+    return {"ok": True, "ids": ids}
+
+
+@app.put("/api/scripts/{sid}")
+async def update_script(sid: int, request: Request, _=Depends(user)):
+    d = await request.json(); _validate(d)
+    db.ex("update scripts set data=?, title=?, channel=? where id=?", (json.dumps(d, ensure_ascii=False), d["title"], d["channel"], sid))
+    return {"ok": True}
+
+
+@app.post("/api/scripts/{sid}/status")
+async def set_status(sid: int, request: Request, _=Depends(user)):
+    st = (await request.json()).get("status")
+    if st not in ("new", "images", "preview", "video", "approved", "posted", "archived"):
+        raise HTTPException(400)
+    db.ex("update scripts set status=? where id=?", (st, sid)); return {"ok": True}
+
+
+@app.delete("/api/scripts/{sid}")
+def del_script(sid: int, _=Depends(user)):
+    db.ex("update scripts set status='archived' where id=?", (sid,)); return {"ok": True}
+
+
+@app.get("/api/scripts/{sid}/prompts.txt")
+def prompts_txt(sid: int, _=Depends(user)):
+    r = db.q("select * from scripts where id=?", (sid,), one=True)
+    d = json.loads(r["data"]); out = []
+    for i, b in enumerate(d.get("prompt_batches", []), 1):
+        out.append(f"===== PROMPT {i} =====\n{b}\n")
+    return PlainTextResponse("\n".join(out), headers={"Content-Disposition": f'attachment; filename="prompts_{sid}.txt"'})
+
+
+# ---------- render ----------
+async def _save(up: UploadFile, dest, limit_mb):
+    size = 0
+    with open(dest, "wb") as f:
+        while chunk := await up.read(1 << 20):
+            size += len(chunk)
+            if size > limit_mb << 20:
+                raise HTTPException(413, f"File {limit_mb} MB se badi hai")
+            f.write(chunk)
+
+
+@app.post("/api/scripts/{sid}/render")
+async def render(sid: int, kind: str = Form("preview"), images: UploadFile = File(None), voice: UploadFile = File(None), _=Depends(user)):
+    if not db.q("select id from scripts where id=?", (sid,), one=True):
+        raise HTTPException(404)
+    d = os.path.join(UP, str(sid)); os.makedirs(d, exist_ok=True)
+    zp = os.path.join(d, "images.zip")
+    if images is not None and images.filename:
+        await _save(images, zp, 800)
+        db.ex("update scripts set status='images' where id=? and status='new'", (sid,))
+    if not os.path.exists(zp):
+        raise HTTPException(400, "Pehle images ki ZIP upload karo")
+    vp = None
+    if voice is not None and voice.filename:
+        vp = os.path.join(d, "voice.mp3"); await _save(voice, vp, 50)
+    elif os.path.exists(os.path.join(d, "voice.mp3")) and kind == "final":
+        vp = os.path.join(d, "voice.mp3")
+    jid = db.ex("insert into jobs(script_id,kind,status,stage,created,zip,voice_mp3) values(?,?,?,?,?,?,?)",
+                (sid, "final" if kind == "final" else "preview", "queued", "queued", time.time(), zp, vp))
+    worker.enqueue(jid)
+    return {"ok": True, "job": jid}
+
+
+@app.get("/api/jobs/{jid}")
+def job(jid: int, _=Depends(user)):
+    r = db.q("select * from jobs where id=?", (jid,), one=True)
+    if not r:
+        raise HTTPException(404)
+    d = dict(r); d.pop("zip", None); d.pop("voice_mp3", None); d.pop("video", None)
+    d["queue_ahead"] = db.q("select count(*) c from jobs where status in ('queued','running') and id<?", (jid,), one=True)["c"]
+    return d
+
+
+@app.get("/api/jobs/{jid}/video")
+def video(jid: int, dl: int = 0, _=Depends(user)):
+    r = db.q("select j.video, s.title from jobs j join scripts s on s.id=j.script_id where j.id=?", (jid,), one=True)
+    if not r or not r["video"] or not os.path.exists(r["video"]):
+        raise HTTPException(404)
+    name = "".join(c for c in r["title"] if c.isalnum() or c in " -_").strip().replace(" ", "_")[:60] or "reel"
+    return FileResponse(r["video"], media_type="video/mp4",
+                        filename=f"{name}_{os.path.basename(r['video'])}" if dl else None)
+
+
+@app.on_event("startup")
+def _start():
+    worker.start()
