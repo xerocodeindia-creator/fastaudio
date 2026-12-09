@@ -74,11 +74,7 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
         wt = [[w, round(a / rate, 3), round(b / rate, 3)] for w, a, b in wt]
     else:
         wt = voice.align_by_silence(fast, words_list)
-    vdur = voice.duration(fast)
-    handle = settings.get("handle", "")
-    outro = float(settings.get("outro_seconds", 3.8)) if handle else 0.0
-    dur = round(vdur + (0.35 + outro if outro else 0.75), 2)
-    outro_at = round(vdur + 0.3, 2) if outro else None
+    vdur = voice.duration(fast); dur = round(vdur + 0.75, 2)
     json.dump(wt, open(os.path.join(job_dir, "words.json"), "w"), ensure_ascii=False)
 
     # scenes -> shots
@@ -130,6 +126,6 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
 
     out = os.path.join(job_dir, "preview.mp4" if scale < 1 else "final.mp4")
     render.render(shots, wt, caps, punch, mixw, out, dur, scale=scale, crf="24" if scale < 1 else "19",
-                  progress=lambda p: progress("render", p), handle=handle, outro_at=outro_at)
+                  progress=lambda p: progress("render", p))
     progress("done", 1)
     return {"video": out, "duration": dur, "images": need}

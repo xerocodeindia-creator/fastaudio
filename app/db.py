@@ -17,9 +17,6 @@ create table if not exists jobs(id integer primary key autoincrement, script_id 
 """
 with _lock:
     _conn.executescript(SCHEMA); _conn.commit()
-    _cols = [r[1] for r in _conn.execute("pragma table_info(channels)")]
-    if "handle" not in _cols:
-        _conn.execute("alter table channels add column handle text default ''"); _conn.commit()
 
 
 def q(sql, args=(), one=False):

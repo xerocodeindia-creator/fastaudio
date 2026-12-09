@@ -24,7 +24,6 @@ def _run(job_id):
         "speed": (ch["speed"] if ch else 1.25),
         "bgm_path": BGM if (not ch or ch["bgm"]) and os.path.exists(BGM) else None,
         "bgm_vol": float(db.get_setting("bgm_vol", "0.22")),
-        "handle": (ch["handle"] if ch and ch["handle"] else ""),
     }
     jd = os.path.join(JOBS, str(job_id))
 

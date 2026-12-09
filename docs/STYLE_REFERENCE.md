@@ -1,11 +1,11 @@
-# Reference reel: "Parle-G shrinkflation" (approved style, @decodewithmiraj)
+# Reference reel: "Parle-G shrinkflation" (approved style)
 
-55.8 s, 9:16. This is the look every image reel from Reel Studio must match.
+~52 s, 9:16. This is the look every image reel from Reel Studio must match.
 
 ## Pace
 - Voice 1.25x, nonstop from frame 1. About 50 images for ~52 s of voice: a new image every ~0.9-1.2 s, cut on the spoken phrase.
 - Two infographic beats (~4 s each) on pure black: title pill on top, bars that grow on their words, value on top of each bar, label below, one red takeaway line.
-- Last ~4 s: outro. Last image dims and desaturates, Instagram glyph pops in the centre and turns gradient then white again, @HANDLE in caps below. No captions there.
+- The reel ends right after the last spoken line (short hold). No watermark, no end screen: the Instagram logo/handle seen in the downloaded reference was added by Instagram's download, not part of the edit.
 
 ## Image look (Google Flow prompts)
 - Cinematic film still, photoreal, 9:16 vertical, shallow depth of field.
@@ -19,6 +19,5 @@
 
 ## On screen
 - Captions: Poppins Bold 44, white, soft shadow, max 2 lines, no commas or full stops, numbers as digits (1994, 100 gram, 5 rupaye), dark shade behind the caption band.
-- Handle watermark: small Instagram glyph + @HANDLE (Oswald SemiBold, caps), ~85% white, moves between right-upper and left-middle every ~12 s.
 - No whoosh on image cuts. Pops/ticks only on infographic bars, thump + shimmer on the takeaway.
-- Ending line asks a one-word comment ("Sirf haan ya na likho"), then the outro.
+- Ending line asks a one-word comment ("Sirf haan ya na likho").
