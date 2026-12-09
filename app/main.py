@@ -173,7 +173,7 @@ def recent_titles(days: int = 60, _=Depends(user_or_api)):
 
 
 @app.get("/api/scripts/{sid}")
-def get_script(sid: int, _=Depends(user)):
+def get_script(sid: int, _=Depends(user_or_api)):
     r = db.q("select * from scripts where id=?", (sid,), one=True)
     if not r:
         raise HTTPException(404)
@@ -200,7 +200,7 @@ async def add_scripts(request: Request, who=Depends(user_or_api)):
     for d in items:
         _validate(d)
         ids.append(db.ex("insert into scripts(channel,title,created,day,status,data) values(?,?,?,?,?,?)",
-                         (d["channel"], d["title"], time.time(), d.get("day") or datetime.date.today().isoformat(), "new", json.dumps(d, ensure_ascii=False))))
+                         (d["channel"], d["title"], time.time(), d.get("day") or (datetime.datetime.utcnow() + datetime.timedelta(hours=5, minutes=30)).date().isoformat(), "new", json.dumps(d, ensure_ascii=False))))
     return {"ok": True, "ids": ids}
 
 
