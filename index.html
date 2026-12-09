@@ -41,6 +41,13 @@ audio{width:100%}
 .bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;width:0;background:var(--acc)}
 .note{font-size:13px;color:var(--mut);margin:0}
 code{font-family:ui-monospace,monospace;font-size:12.5px;background:var(--accbg);padding:1px 5px;border-radius:5px}
+.blist{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+.bitem{display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.bitem .n{font-weight:600;word-break:break-all;font-size:14px}
+.bitem .st{grid-column:1;font-size:12.5px;color:var(--mut);font-variant-numeric:tabular-nums}
+.bitem .st.ok{color:var(--acc2)}.bitem .st.err{color:var(--warn)}
+.bitem button{grid-row:1/3;grid-column:2;font:600 13px var(--disp);padding:8px 12px;border-radius:10px;border:1px solid var(--acc);background:var(--accbg);color:var(--acc2);cursor:pointer}
+.bitem button:disabled{opacity:.4;cursor:default}
 body{margin:0}*{box-sizing:border-box}
 </style></head><body>
 <div class="wrap">
@@ -51,9 +58,9 @@ body{margin:0}*{box-sizing:border-box}
     <div class="label">1 · Audio</div>
     <label class="drop" id="drop" for="file" tabindex="0">
       <strong id="dropT">MP3 yahan chhodo ya click karo</strong>
-      <span id="dropS">MP3, WAV ya M4A. File aapke browser mein hi rehti hai, kahin upload nahi hoti.</span>
+      <span id="dropS">Ek ya ek saath kai files chuno (MP3, WAV, M4A). Files aapke browser mein hi rehti hain, kahin upload nahi hoti.</span>
     </label>
-    <input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a">
+    <input type="file" id="file" accept="audio/*,.mp3,.wav,.m4a" multiple>
   </section>
 
   <section class="card">
@@ -73,6 +80,13 @@ body{margin:0}*{box-sizing:border-box}
     <audio id="player" controls hidden></audio>
     <div class="row" id="saveRow" hidden><button class="save" id="save">MP3 download karo</button><button class="save" id="saveW">WAV download karo</button></div>
     <p class="msg" id="msg">Audio daalne ke baad yahan pehle aur baad ki length dikhegi, aur suna bhi sakoge.</p>
+  </section>
+
+  <section class="card" id="batch" hidden>
+    <div class="label">3 · Saari files</div>
+    <ul class="blist" id="blist"></ul>
+    <div class="row" id="zipRow" hidden><button class="save" id="zipAll">Sab ek ZIP mein download karo</button></div>
+    <p class="msg" id="bmsg">Speed chuno aur "Sab tez karo" dabao.</p>
   </section>
 
   <p class="note">MP3 192 kbps mein banta hai. Yeh wahi kaam karta hai jo <code>ffmpeg -af atempo=1.25</code> karta hai.</p>
@@ -119,7 +133,7 @@ async function load(f) { if (!f) return; $('msg').className = 'msg'; $('msg').te
   catch (e) { $('msg').className = 'msg err'; $('msg').textContent = 'Yeh file padh nahi paaya. MP3 ya WAV file try karo.'; } }
 $('file').onchange = (e) => load(e.target.files[0]);
 const dz = $('drop'); ['dragover', 'dragenter'].forEach((ev) => dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('over'); })); ['dragleave', 'drop'].forEach((ev) => dz.addEventListener(ev, () => dz.classList.remove('over')));
-dz.addEventListener('drop', (e) => { e.preventDefault(); load(e.dataTransfer.files[0]); }); dz.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
+dz.addEventListener('drop', (e) => { e.preventDefault(); pick(e.dataTransfer.files); }); dz.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
 $('go').onclick = async () => { if (!src) return; $('go').disabled = true; $('bar').hidden = false; $('barI').style.width = '0'; $('msg').className = 'msg'; $('msg').textContent = 'Tez kar raha hoon...'; await new Promise((r) => setTimeout(r, 30));
   out = stretch(src, sr, rate, (p) => { $('barI').style.width = (p * 100).toFixed(0) + '%'; }); $('barI').style.width = '100%';
   const wav = toWav(out, sr); out.wav = wav; drawWave($('w2'), out[0], 1 / rate); $('d2').textContent = (out[0].length / sr).toFixed(2) + ' s  (' + rate.toFixed(2) + 'x)';
@@ -131,5 +145,46 @@ function toMp3(chans, sr) { const nc = chans.length, enc = new lamejs.Mp3Encoder
 const outName = () => baseName + '_' + rate.toFixed(2) + 'x';
 $('save').onclick = () => { if (!out) return; try { saveBlob(toMp3(out, sr), outName() + '.mp3'); } catch (e) { $('msg').className = 'msg err'; $('msg').textContent = 'MP3 nahi ban paaya. WAV download karo.'; } };
 $('saveW').onclick = () => { if (out) saveBlob(new Blob([out.wav], { type: 'audio/wav' }), outName() + '.wav'); };
+// ---- batch mode: many files at once ----
+let batch = null;
+function crcTable(){const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t}const CRC=crcTable();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+async function makeZip(items){const d=new Date(),DD=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+ for(const it of items){const data=new Uint8Array(await it.blob.arrayBuffer()),name=enc.encode(it.name),crc=crc32(data);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,DD,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);
+  parts.push(new Uint8Array(h.buffer),name,data);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,DD,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,name.length,true);c.setUint32(42,off,true);
+  cen.push(new Uint8Array(c.buffer),name);off+=30+name.length+data.length}
+ const cs=cen.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,items.length,true);e.setUint16(10,items.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
+function loadBatch(files){
+ files=[...files].filter(f=>/^audio\//.test(f.type)||/\.(mp3|wav|m4a)$/i.test(f.name)); if(!files.length)return;
+ batch=files.map(f=>({file:f,blob:null,name:''})); src=null; out=null;
+ $('res').hidden=true; $('batch').hidden=false; $('zipRow').hidden=true;
+ $('dropT').textContent=files.length+' files chuni'; $('dropT').className='fname'; $('dropS').textContent='Doosri files ke liye phir click karo';
+ $('go').textContent='Sab tez karo ('+files.length+')'; $('go').disabled=false;
+ const ul=$('blist'); ul.innerHTML='';
+ batch.forEach((b,i)=>{const li=document.createElement('li');li.className='bitem';
+  const n=document.createElement('span');n.className='n';n.textContent=b.file.name;
+  const st=document.createElement('span');st.className='st';st.textContent='Taiyaar';
+  const bt=document.createElement('button');bt.textContent='Download';bt.disabled=true;bt.onclick=()=>b.blob&&saveBlob(b.blob,b.name);
+  li.append(n,bt,st);ul.appendChild(li);b.st=st;b.bt=bt});
+ $('bmsg').className='msg';$('bmsg').textContent='Speed chuno aur "Sab tez karo" dabao.';}
+async function runBatch(){
+ $('go').disabled=true;$('bar').hidden=false;$('zipRow').hidden=true;const r=rate,n=batch.length;let ok=0;
+ for(let i=0;i<n;i++){const b=batch[i];b.st.className='st';b.st.textContent='Tez kar raha hoon...';b.bt.disabled=true;b.blob=null;await new Promise(z=>setTimeout(z,20));
+  try{const ac=new (window.AudioContext||window.webkitAudioContext)();const buf=await ac.decodeAudioData(await b.file.arrayBuffer());ac.close&&ac.close();
+   const chs=[];for(let c=0;c<Math.min(2,buf.numberOfChannels);c++)chs.push(buf.getChannelData(c).slice());
+   const o=stretch(chs,buf.sampleRate,r,p=>{$('barI').style.width=(((i+p)/n)*100).toFixed(0)+'%'});
+   b.blob=toMp3(o,buf.sampleRate);b.name=b.file.name.replace(/\.[^.]+$/,'')+'_'+r.toFixed(2)+'x.mp3';
+   b.st.className='st ok';b.st.textContent=(chs[0].length/buf.sampleRate).toFixed(2)+' s  →  '+(o[0].length/buf.sampleRate).toFixed(2)+' s  ('+r.toFixed(2)+'x)';b.bt.disabled=false;ok++}
+  catch(e){b.st.className='st err';b.st.textContent='Yeh file padh nahi paaya'}
+  $('barI').style.width=(((i+1)/n)*100).toFixed(0)+'%'}
+ $('go').disabled=false;setTimeout(()=>($('bar').hidden=true),600);
+ $('bmsg').className='msg';$('bmsg').textContent=ok+' / '+n+' files tez ho gayi. Ek-ek karke ya sab ek ZIP mein download karo.';$('zipRow').hidden=ok<2;}
+$('zipAll').onclick=async()=>{const items=batch.filter(b=>b.blob);if(!items.length)return;$('bmsg').textContent='ZIP bana raha hoon...';const z=await makeZip(items);saveBlob(z,'fastaudio_'+rate.toFixed(2)+'x.zip')};
+function pick(files){if(!files||!files.length)return;if(files.length>1)loadBatch(files);else{batch=null;$('batch').hidden=true;$('res').hidden=false;$('go').textContent='Tez karo';load(files[0])}}
+$('file').onchange=(e)=>pick(e.target.files);
+const _go=$('go').onclick;$('go').onclick=()=>batch?runBatch():_go();
 </script>
 </body></html>
