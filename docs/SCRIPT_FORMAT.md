@@ -35,3 +35,8 @@ Rules
 - **1 image per second of the final video** (after the 1.25x speed-up): 50 s video = ~50 image scenes, 100 s = ~100. Estimate final seconds from the script length (≈3.4 spoken words per second at 1.25x) and split the text into that many scenes of 2-4 words each. Infographic scenes are extra and need no image.
 - `fx`: `embers` (warm sparks, hook / tension), `dust` (old / sepia scenes), `smoke` (light haze only), `none`.
 - `info.bars[].color`: `grey`, `red`, `green`, `gold`. `word` = the spoken word on which that bar grows.
+
+## Flow prompt batches
+- Split the image scenes into batches of at most 17 (17 + 17 + 16 for ~50 images; more batches for longer reels).
+- Each batch is one self-contained prompt the user pastes into Google Flow. Start it with: the style line, the recurring character description, the product rule, "Make N separate 9:16 vertical images, one per numbered scene, in this order", then the numbered scenes ("01. ...", "02. ...") using the global image numbers.
+- Every scene prompt is concrete and literal to the words spoken in that scene (who, where, what is happening, light, mood colour, camera angle).
