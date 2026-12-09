@@ -139,6 +139,116 @@ def info_frame(info, s, t, bar_times):
     return np.array(img)
 
 
+# ---------- brand: handle watermark + Instagram outro ----------
+FO = os.path.join(FONTS, "Oswald.ttf")
+
+
+def oswald(size, weight=b"SemiBold"):
+    k = ("osw", size, weight)
+    if k not in _FC:
+        f = ImageFont.truetype(FO, size)
+        try:
+            f.set_variation_by_name(weight)
+        except Exception:
+            pass
+        _FC[k] = f
+    return _FC[k]
+
+
+def ig_glyph(size, stroke):
+    """White Instagram-style glyph mask (rounded square, circle, dot) as L image."""
+    m = Image.new("L", (size, size), 0); d = ImageDraw.Draw(m)
+    r = size * 0.28; pad = stroke / 2
+    d.rounded_rectangle((pad, pad, size - pad, size - pad), radius=r, outline=255, width=stroke)
+    c = size / 2; cr = size * 0.23
+    d.ellipse((c - cr, c - cr, c + cr, c + cr), outline=255, width=stroke)
+    dr = size * 0.06; dx, dy = size * 0.74, size * 0.26
+    d.ellipse((dx - dr, dy - dr, dx + dr, dy + dr), fill=255)
+    return m
+
+
+IG_GRAD = None
+
+
+def ig_gradient(size):
+    yy, xx = np.mgrid[0:size, 0:size].astype(np.float32) / size
+    t = np.clip((xx * 0.55 + (1 - yy) * 0.45), 0, 1)[..., None]
+    stops = [(0.0, (254, 218, 117)), (0.3, (250, 126, 30)), (0.55, (214, 41, 118)), (0.8, (150, 47, 191)), (1.0, (79, 91, 213))]
+    out = np.zeros((size, size, 3), np.float32)
+    for (a, ca), (b, cb) in zip(stops, stops[1:]):
+        m = ((t >= a) & (t <= b)).astype(np.float32); f = (t - a) / (b - a)
+        out += m * (np.array(ca) + (np.array(cb) - np.array(ca)) * f)
+    return np.clip(out, 0, 255)
+
+
+class Brand:
+    def __init__(self, handle):
+        self.handle = (handle or "").strip()
+        if self.handle and not self.handle.startswith("@"):
+            self.handle = "@" + self.handle
+        self.small = None
+        if self.handle:
+            g = ig_glyph(36, 3); f = oswald(21)
+            tw = int(f.getlength(self.handle.upper())) + 4
+            im = Image.new("RGBA", (max(tw, 40), 72), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+            im.paste((255, 255, 255, 235), (int((im.width - 36) / 2), 0), g)
+            d.text((im.width / 2, 46), self.handle.upper(), font=f, fill=(255, 255, 255, 220), anchor="mt")
+            sh = Image.new("RGBA", im.size, (0, 0, 0, 0)); sh.paste((0, 0, 0, 120), (0, 0), im.getchannel("A"))
+            sh = sh.filter(ImageFilter.GaussianBlur(2)); sh.alpha_composite(im)
+            self.small = np.array(sh).astype(np.float32)
+            BIG = 150
+            self.big_mask = np.array(ig_glyph(BIG, 11)).astype(np.float32)[..., None] / 255
+            self.big_grad = ig_gradient(BIG)
+            fb = oswald(40); bw = int(fb.getlength(self.handle.upper())) + 10
+            ti = Image.new("RGBA", (bw, 60), (0, 0, 0, 0)); ImageDraw.Draw(ti).text((bw / 2, 4), self.handle.upper(), font=fb, fill=(255, 255, 255, 255), anchor="mt")
+            self.big_text = np.array(ti).astype(np.float32)
+
+    @staticmethod
+    def _blend(frame, rgba, x, y, a=1.0):
+        h, w = rgba.shape[:2]; x, y = int(x), int(y)
+        if x < 0 or y < 0 or x + w > frame.shape[1] or y + h > frame.shape[0]:
+            return
+        al = rgba[..., 3:4] / 255 * a
+        reg = frame[y:y + h, x:x + w].astype(np.float32)
+        frame[y:y + h, x:x + w] = (reg * (1 - al) + rgba[..., :3] * al).astype(np.uint8)
+
+    def watermark(self, frame, t):
+        if self.small is None:
+            return frame
+        right = int(t // 12) % 2 == 0
+        w = self.small.shape[1]
+        x = (W - 70 - w) if right else 70
+        y = 470 if right else 1030
+        self._blend(frame, self.small, x, y, 0.85)
+        return frame
+
+    def outro(self, frame, p, t):
+        """p: 0..1 progress of the outro."""
+        dim = ease(p / 0.15)
+        f = frame.astype(np.float32) * (1 - 0.62 * dim)
+        g = f.mean(axis=2, keepdims=True); f = f * (1 - 0.35 * dim) + g * 0.35 * dim
+        frame = f.astype(np.uint8)
+        if self.small is None:
+            return frame
+        k = ease((p - 0.05) / 0.2)
+        if k <= 0:
+            return frame
+        BIG = self.big_mask.shape[0]
+        col = np.full((BIG, BIG, 3), 255, np.float32)
+        gmix = max(0.0, math.sin(min(1, max(0, (p - 0.15) / 0.7)) * math.pi))
+        col = col * (1 - gmix) + self.big_grad * gmix
+        rgba = np.concatenate([col, self.big_mask * 255], axis=2)
+        s = 0.85 + 0.15 * k
+        if s != 1:
+            rgba = cv2.resize(rgba, (int(BIG * s), int(BIG * s)), interpolation=cv2.INTER_LINEAR)
+        cy = 915
+        self._blend(frame, rgba, W / 2 - rgba.shape[1] / 2, cy - rgba.shape[0] / 2, k)
+        tk = ease((p - 0.12) / 0.2)
+        if tk > 0:
+            self._blend(frame, self.big_text, W / 2 - self.big_text.shape[1] / 2, cy + 95 + (1 - tk) * 12, tk)
+        return frame
+
+
 CF_SIZE = 44
 
 
@@ -184,11 +294,12 @@ class Captioner:
         return frame
 
 
-def render(shots, words, caps, punch_times, mix_wav, out_path, dur, scale=1.0, crf="20", progress=None):
+def render(shots, words, caps, punch_times, mix_wav, out_path, dur, scale=1.0, crf="20", progress=None, handle="", outro_at=None):
     """shots: list of dict(start, end, kind='image'|'info', img=array|None, info=dict, fx, bar_times)."""
     for i, sh in enumerate(shots):
         sh.setdefault("mov", MOV[i % len(MOV)])
     capr = Captioner(caps)
+    brand = Brand(handle)
 
     def punch(t):
         v = 0
@@ -252,7 +363,11 @@ def render(shots, words, caps, punch_times, mix_wav, out_path, dur, scale=1.0, c
         if t < 0.15:
             f = (f * (t / 0.15)).astype(np.uint8)
         f = np.ascontiguousarray(f)
-        f = capr.draw(f, t)
+        if outro_at is not None and t >= outro_at:
+            f = brand.outro(f, (t - outro_at) / max(0.1, dur - outro_at), t)
+        else:
+            f = capr.draw(f, t)
+            f = brand.watermark(f, t)
         if scale != 1.0:
             f = cv2.resize(f, (ow, oh), interpolation=cv2.INTER_AREA)
         p.stdin.write(f.tobytes())

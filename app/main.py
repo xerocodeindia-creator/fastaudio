@@ -133,11 +133,11 @@ async def save_channel(request: Request, _=Depends(user)):
     slug = "".join(c for c in b.get("slug", "").lower() if c.isalnum() or c in "-_")
     if not slug:
         raise HTTPException(400, "Channel ka slug chahiye")
-    db.ex("""insert into channels(slug,name,voice_id,speed,bgm,rules,per_day,active) values(?,?,?,?,?,?,?,?)
+    db.ex("""insert into channels(slug,name,voice_id,speed,bgm,rules,per_day,active,handle) values(?,?,?,?,?,?,?,?,?)
           on conflict(slug) do update set name=excluded.name, voice_id=excluded.voice_id, speed=excluded.speed,
-          bgm=excluded.bgm, rules=excluded.rules, per_day=excluded.per_day, active=excluded.active""",
+          bgm=excluded.bgm, rules=excluded.rules, per_day=excluded.per_day, active=excluded.active, handle=excluded.handle""",
           (slug, b.get("name") or slug, b.get("voice_id", ""), float(b.get("speed", 1.25)), int(bool(b.get("bgm", True))),
-           b.get("rules", ""), int(b.get("per_day", 3)), int(bool(b.get("active", True)))))
+           b.get("rules", ""), int(b.get("per_day", 3)), int(bool(b.get("active", True))), b.get("handle", "").strip()))
     return {"ok": True}
 
 
