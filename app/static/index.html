@@ -42,7 +42,7 @@ video{width:100%;max-width:360px;border-radius:12px;background:#000;display:bloc
 const $=s=>document.querySelector(s), app=$('#app');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(p,o={}){const r=await fetch(p,{credentials:'same-origin',...o,headers:{...(o.body&&!(o.body instanceof FormData)?{'Content-Type':'application/json'}:{}),...(o.headers||{})}});
- if(r.status===401&&!p.includes('login')){boot();throw new Error('login')}const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(j.detail||t);return j}
+ if(r.status===401&&!p.includes('login')&&!p.includes('reset')){boot();throw new Error('login')}const t=await r.text();let j;try{j=JSON.parse(t)}catch{j=t}if(!r.ok)throw new Error(j.detail||t);return j}
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1600)}
 async function copy(t){try{await navigator.clipboard.writeText(t)}catch{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('Copy ho gaya')}
 const ST={new:'Naya',images:'Images aa gayi',preview:'Preview bana',video:'Video ready',approved:'Approved',posted:'Posted',archived:'Archive'};
@@ -53,7 +53,13 @@ function setup(){app.innerHTML=`<div class="center card"><h2>Reel Studio</h2><p 
 <label>Naya password</label><input id="p1" type="password" autocomplete="new-password"><label>Dobara</label><input id="p2" type="password" autocomplete="new-password">
 <p id="e" class="msg err"></p><button class="btn" id="go">Password set karo</button></div>`;
  $('#go').onclick=async()=>{if($('#p1').value!==$('#p2').value)return $('#e').textContent='Dono password alag hain';try{await api('/api/setup',{method:'POST',body:JSON.stringify({password:$('#p1').value})});shell()}catch(e){$('#e').textContent=e.message}}}
-function login(){app.innerHTML=`<div class="center card"><h2>Reel Studio</h2><label>Password</label><input id="p" type="password" autocomplete="current-password"><p id="e" class="msg err"></p><button class="btn" id="go">Login</button></div>`;
+function login(){app.innerHTML=`<div class="center card"><h2>Reel Studio</h2><label>Password</label><input id="p" type="password" autocomplete="current-password"><p id="e" class="msg err"></p><button class="btn" id="go">Login</button>
+ <p class="msg" style="margin-top:14px"><a href="#" id="fg">Password bhool gaye?</a></p>
+ <div id="rs" hidden><p class="msg">Site ka API token daalo (wahi jo roz wale script task mein laga hai), aur naya password.</p><label>API token</label><input id="tk" autocomplete="off">
+ <label>Naya password (8+ characters)</label><input id="n1" type="password" autocomplete="new-password"><label>Dobara</label><input id="n2" type="password" autocomplete="new-password">
+ <p id="e2" class="msg err"></p><button class="btn" id="rgo">Naya password set karo</button></div></div>`;
+ $('#fg').onclick=e=>{e.preventDefault();$('#rs').hidden=false};
+ $('#rgo').onclick=async()=>{if($('#n1').value!==$('#n2').value)return $('#e2').textContent='Dono password alag hain';try{await api('/api/reset_password',{method:'POST',body:JSON.stringify({token:$('#tk').value,password:$('#n1').value})});shell()}catch(e){$('#e2').textContent=e.message}};
  const go=async()=>{try{await api('/api/login',{method:'POST',body:JSON.stringify({password:$('#p').value})});shell()}catch(e){$('#e').textContent=e.message}};$('#go').onclick=go;$('#p').onkeydown=e=>e.key==='Enter'&&go()}
 function shell(){app.innerHTML=`<header><b>Reel <span>Studio</span></b><nav><button data-v="scripts">Scripts</button><button data-v="add">+ Script</button><button data-v="tx">Reel → Script</button><button data-v="channels">Channels</button><button data-v="settings">Settings</button></nav></header><main id="main"></main>`;
  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));go(view)}

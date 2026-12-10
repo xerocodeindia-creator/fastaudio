@@ -80,9 +80,32 @@ async def setup(request: Request):
 _fails = {}
 
 
+def _ip(request):
+    xf = request.headers.get("x-forwarded-for", "")
+    return (xf.split(",")[0].strip() if xf else "") or request.headers.get("x-real-ip") or request.client.host
+
+
+@app.post("/api/reset_password")
+async def reset_password(request: Request):
+    ip = "reset:" + _ip(request)
+    n, t0 = _fails.get(ip, (0, 0))
+    if n >= 5 and time.time() - t0 < 900:
+        raise HTTPException(429, "Bahut galat try. 15 minute baad karo")
+    b = await request.json()
+    api = db.get_setting("api_token") or ""
+    if not api or not hmac.compare_digest(str(b.get("token", "")).strip(), api):
+        _fails[ip] = (n + 1, time.time()); raise HTTPException(401, "Token galat hai")
+    pw = b.get("password", "")
+    if len(pw) < 8:
+        raise HTTPException(400, "Password kam se kam 8 characters ka rakho")
+    _fails.pop(ip, None)
+    salt = secrets.token_hex(8); db.set_setting("pw_salt", salt); db.set_setting("pw_hash", _hash(pw, salt))
+    return _login_resp()
+
+
 @app.post("/api/login")
 async def login(request: Request):
-    ip = request.headers.get("x-real-ip") or request.client.host
+    ip = _ip(request)
     n, t0 = _fails.get(ip, (0, 0))
     if n >= 8 and time.time() - t0 < 900:
         raise HTTPException(429, "Bahut galat try. 15 minute baad karo")
