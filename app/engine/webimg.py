@@ -3,17 +3,18 @@
 A scene names an image as a Commons file ("File:Meesho logo.svg") or by a search ("search:Ola Electric logo").
 Only Wikimedia hosts are ever contacted.
 """
-import hashlib, json, os, re, urllib.parse, urllib.request
+import hashlib, json, os, re, time, urllib.parse, urllib.request
 
 DATA = os.environ.get("DATA_DIR", "/data")
 CACHE = os.path.join(DATA, "webimg")
 API = "https://commons.wikimedia.org/w/api.php"
 UA = {"User-Agent": "ReelStudio/1.0 (reels.thetask.tech; ashuclaud@gmail.com)"}
-OK_HOSTS = ("upload.wikimedia.org", "commons.wikimedia.org")
+OK_HOSTS = ("upload.wikimedia.org", "commons.wikimedia.org", "en.wikipedia.org")
+WIKI = "https://en.wikipedia.org/w/api.php"
 
 
 def _get(url, timeout=20):
-    import time, urllib.error
+    import urllib.error
     host = urllib.parse.urlparse(url).hostname or ""
     if host not in OK_HOSTS:
         raise ValueError("only Wikimedia")
@@ -27,17 +28,17 @@ def _get(url, timeout=20):
             raise
 
 
-def _api(**p):
+def _api(base=API, **p):
     p.update(format="json", formatversion="2")
-    return json.loads(_get(API + "?" + urllib.parse.urlencode(p)))
+    return json.loads(_get(base + "?" + urllib.parse.urlencode(p)))
 
 
 def _strip(h):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h or "")).strip()
 
 
-def _search(q):
-    r = _api(action="query", list="search", srsearch=q, srnamespace=6, srlimit=8)
+def _search(q, base=API):
+    r = _api(base, action="query", list="search", srsearch=q, srnamespace=6, srlimit=8)
     hits = [h["title"] for h in r.get("query", {}).get("search", [])]
     want = "logo" in q.lower()
     for h in hits:
@@ -52,18 +53,33 @@ def resolve(ref, width=900):
         return None
     ref = str(ref).strip()
     os.makedirs(CACHE, exist_ok=True)
-    key = hashlib.sha1(f"{ref}|{width}".encode()).hexdigest()[:16]
+    key = hashlib.sha1(f"v2|{ref}|{width}".encode()).hexdigest()[:16]
     meta = os.path.join(CACHE, key + ".json")
     if os.path.exists(meta):
         m = json.load(open(meta))
         if m.get("path") and os.path.exists(m["path"]):
             return m
-        if m.get("missing"):
+        if m.get("missing") and time.time() - os.path.getmtime(meta) < 86400:
             return None
     try:
+        try:
+            m = _fetch(ref, key, width, API)
+        except LookupError:
+            # many company logos are not on Commons, only on English Wikipedia (logo shown to identify the company)
+            m = _fetch(ref, key, width, WIKI)
+    except LookupError as e:
+        m = {"missing": True, "error": str(e)[:200]}
+    except Exception:  # noqa: BLE001  (network trouble: try again next time, do not cache)
+        return None
+    json.dump(m, open(meta, "w"))
+    return None if m.get("missing") else m
+
+
+def _fetch(ref, key, width, base):
+    if True:  # noqa: SIM108
         title = ref
         if ref.lower().startswith("search:"):
-            title = _search(ref[7:].strip())
+            title = _search(ref[7:].strip(), base)
         elif ref.startswith("http"):
             u = urllib.parse.urlparse(ref)
             name = urllib.parse.unquote(u.path.rsplit("/", 1)[-1])
@@ -74,7 +90,7 @@ def resolve(ref, width=900):
             raise LookupError("not found")
         if not title.startswith("File:"):
             title = "File:" + title
-        r = _api(action="query", titles=title, prop="imageinfo", iiprop="url|extmetadata|mime", iiurlwidth=width)
+        r = _api(base, action="query", titles=title, prop="imageinfo", iiprop="url|extmetadata|mime", iiurlwidth=width)
         pg = (r.get("query", {}).get("pages") or [{}])[0]
         ii = (pg.get("imageinfo") or [None])[0]
         if not ii:
@@ -87,14 +103,9 @@ def resolve(ref, width=900):
         artist = _strip(em.get("Artist", {}).get("value"))
         lic = _strip(em.get("LicenseShortName", {}).get("value"))
         name = pg.get("title", title).replace("File:", "")
-        credit = f"{name}: {artist + ', ' if artist else ''}{lic or 'Wikimedia Commons'} (Wikimedia Commons)"
-        m = {"path": path, "credit": credit, "title": pg.get("title", title)}
-    except LookupError as e:
-        m = {"missing": True, "error": str(e)[:200]}
-    except Exception:  # noqa: BLE001  (network trouble: try again next time, do not cache)
-        return None
-    json.dump(m, open(meta, "w"))
-    return None if m.get("missing") else m
+        src = "Wikimedia Commons" if base == API else "Wikipedia"
+        credit = f"{name}: {artist + ', ' if artist else ''}{lic or src} ({src})"
+        return {"path": path, "credit": credit, "title": pg.get("title", title)}
 
 
 def refs(script):
