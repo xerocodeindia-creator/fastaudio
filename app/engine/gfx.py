@@ -1,0 +1,335 @@
+"""Infographic-only scenes (no images): black background, Poppins, kinetic data graphics.
+
+Kinds: headline, number, compare, line, percent, list (+ the existing bar chart 'info' in render.py).
+Every element lives between y≈400 and y≈1330 so the Reels UI and the bottom captions stay clear.
+"""
+import math
+import numpy as np, cv2
+from PIL import Image, ImageDraw
+from .render import W, H, font, FB, FX, FS, ease, eout
+
+KINDS = ("headline", "number", "compare", "line", "percent", "list")
+BG = (11, 11, 11)
+WHT = (245, 245, 245); GRY = (150, 156, 166); DIM = (70, 72, 78); CARD = (22, 23, 26); PILL = (40, 40, 42)
+COL = {"green": (34, 197, 120), "red": (255, 77, 94), "gold": (255, 194, 75), "grey": (154, 163, 175),
+       "white": WHT, "blue": (90, 160, 255)}
+
+
+def col(name, default="gold"):
+    return COL.get(str(name or default).lower(), COL[default])
+
+
+def mixc(c, a, base=BG):
+    a = max(0.0, min(1.0, a))
+    return tuple(int(base[i] + (c[i] - base[i]) * a) for i in range(3))
+
+
+# ---------- background: black + faint drifting dot grid + vignette ----------
+def _bg():
+    g = np.zeros((H + 60, W, 3), np.float32) + np.array(BG, np.float32)
+    for y in range(0, H + 60, 60):
+        for x in range(30, W, 60):
+            cv2.circle(g, (x, y), 2, (24, 25, 27), -1, cv2.LINE_AA)
+    yy, xx = np.mgrid[0:H + 60, 0:W]
+    v = 1 - 0.35 * np.clip(np.hypot((xx - W / 2) / (W * 1.1), (yy - H * 0.45) / (H * 0.9)), 0, 1) ** 2
+    return np.clip(g * v[..., None], 0, 255).astype(np.uint8)
+
+
+_BG = _bg()
+
+
+def bg(t):
+    off = int(t * 9) % 60
+    return _BG[off:off + H].copy()
+
+
+def fmt_num(v, decimals=0):
+    """Indian grouping: 12,50,000."""
+    neg = v < 0; v = abs(v)
+    s = f"{v:.{decimals}f}"
+    ip, _, dp = s.partition(".")
+    if len(ip) > 3:
+        head, tail = ip[:-3], ip[-3:]
+        parts = []
+        while len(head) > 2:
+            parts.insert(0, head[-2:]); head = head[:-2]
+        if head:
+            parts.insert(0, head)
+        ip = ",".join(parts + [tail])
+    return ("-" if neg else "") + ip + ("." + dp if dp else "")
+
+
+def fit_font(d, text, path, size, maxw, minsize=34):
+    while size > minsize and d.textlength(text, font=font(path, size)) > maxw:
+        size -= 4
+    return font(path, size)
+
+
+def title_pill(d, title, t, s):
+    if not title:
+        return
+    p = ease((t - s) / 0.35)
+    f = fit_font(d, title, FB, 40, 860); tw = d.textlength(title, font=f); y = 470 - int(14 * (1 - p))
+    d.rounded_rectangle((W / 2 - tw / 2 - 34, y - 40, W / 2 + tw / 2 + 34, y + 40), 40, fill=mixc(PILL, p))
+    d.text((W / 2, y), title, font=f, fill=mixc(WHT, p), anchor="mm")
+
+
+def takeaway(d, text, t, t0, y=1300):
+    if not text or t < t0:
+        return
+    p = ease((t - t0) / 0.35)
+    f = fit_font(d, text, FX, 46, 900)
+    d.text((W / 2, y - int(10 * (1 - p))), text, font=f, fill=mixc(COL["red"], p), anchor="mm")
+
+
+def glow(arr, mask_img, color, strength=0.55):
+    """Add a soft coloured bloom from a white-on-black L mask (half resolution)."""
+    m = np.asarray(mask_img, np.float32) / 255.0
+    if not m.any():
+        return arr
+    m = cv2.GaussianBlur(m, (0, 0), 22)
+    m = cv2.resize(m, (W, H), interpolation=cv2.INTER_LINEAR)[..., None]
+    return np.clip(arr.astype(np.float32) + m * np.array(color, np.float32) * strength, 0, 255).astype(np.uint8)
+
+
+def wrap_words(d, words, f, maxw):
+    lines, cur = [], []
+    for w in words:
+        test = " ".join(cur + [w])
+        if cur and d.textlength(test, font=f) > maxw:
+            lines.append(cur); cur = [w]
+        else:
+            cur.append(w)
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+# ---------- kinds ----------
+def k_headline(img, d, sp, s, t, cues):
+    title_pill(d, sp.get("title"), t, s)
+    words = str(sp.get("text", "")).split()
+    hl = {w.lower().strip(".,!?") for w in str(sp.get("highlight", "")).split()}
+    hc = col(sp.get("color"), "gold")
+    size = 104
+    while True:
+        f = font(FX, size); lines = wrap_words(d, words, f, 900)
+        if len(lines) <= 4 or size <= 60:
+            break
+        size -= 8
+    lh = int(size * 1.18); y0 = 860 - lh * len(lines) / 2 + lh / 2
+    k = 0; under = []
+    for li, ln in enumerate(lines):
+        lw = d.textlength(" ".join(ln), font=f); x = W / 2 - lw / 2; y = y0 + li * lh
+        for w in ln:
+            p = eout((t - s - 0.05 - k * 0.07) / 0.28); k += 1
+            ww = d.textlength(w, font=f)
+            if p > 0:
+                is_h = w.lower().strip(".,!?") in hl
+                c = hc if is_h else WHT
+                d.text((x, y + 40 * (1 - p)), w, font=f, fill=mixc(c, p), anchor="lm")
+                if is_h:
+                    under.append((x, ww, y, p))
+            x += ww + d.textlength(" ", font=f)
+    for x, ww, y, p in under:
+        u = ease((t - s - 0.45) / 0.4)
+        if u > 0:
+            d.rounded_rectangle((x, y + size * 0.52, x + ww * u, y + size * 0.52 + 10), 5, fill=hc)
+    sub = sp.get("sub")
+    if sub:
+        p = ease((t - s - 0.6) / 0.4)
+        d.text((W / 2, y0 + len(lines) * lh + 10), sub, font=fit_font(d, sub, FS, 44, 900), fill=mixc(GRY, p), anchor="mm")
+    return img
+
+
+def k_number(img, d, sp, s, t, cues):
+    title_pill(d, sp.get("title"), t, s)
+    tc = cues[0] if cues else s + 0.1
+    t0 = s + 0.08
+    dur_c = min(max(0.9, tc - t0 + 0.4), 2.6)
+    v1 = float(sp.get("value", 0)); v0 = float(sp.get("from", 0)); dec = int(sp.get("decimals", 0))
+    p = eout((t - t0) / dur_c)
+    v = v0 + (v1 - v0) * p
+    txt = f"{sp.get('prefix', '')}{fmt_num(v, dec)}{sp.get('suffix', '')}"
+    final = f"{sp.get('prefix', '')}{fmt_num(v1, dec)}{sp.get('suffix', '')}"
+    c = col(sp.get("color"), "green")
+    a = ease((t - t0) / 0.25)
+    f = fit_font(d, final, FX, 190, 960, 80)
+    sc = 0.86 + 0.14 * eout((t - t0) / 0.35)
+    if a > 0:
+        m = Image.new("L", (W // 2, H // 2), 0)
+        ImageDraw.Draw(m).text((W / 4, 430), final, font=font(FX, max(10, int(f.size * sc / 2))), fill=int(150 * a), anchor="mm")
+        d.text((W / 2, 860), txt, font=font(FX, max(10, int(f.size * sc))), fill=mixc(c, a), anchor="mm")
+    lab = sp.get("label")
+    if lab:
+        q = ease((t - t0 - 0.35) / 0.35)
+        d.text((W / 2, 1010), lab, font=fit_font(d, lab, FS, 48, 920), fill=mixc(WHT, q), anchor="mm")
+    sub = sp.get("sub")
+    if sub:
+        q = ease((t - t0 - 0.6) / 0.35)
+        d.text((W / 2, 1080), sub, font=fit_font(d, sub, FS, 38, 920), fill=mixc(GRY, q), anchor="mm")
+    takeaway(d, sp.get("takeaway"), t, t0 + dur_c + 0.2)
+    arr = np.array(img)
+    return glow(arr, m, c, 0.5) if a > 0 else arr
+
+
+def _card(d, box, side, t, t0, label_y):
+    x0, y0, x1, y1 = box
+    p = eout((t - t0) / 0.4)
+    if p <= 0:
+        return
+    c = col(side.get("color"), "grey")
+    dy = int(50 * (1 - p))
+    d.rounded_rectangle((x0, y0 + dy, x1, y1 + dy), 34, fill=mixc(CARD, p), outline=mixc(c, p), width=5)
+    cx = (x0 + x1) / 2
+    lab = str(side.get("label", ""))
+    d.text((cx, y0 + 80 + dy), lab, font=fit_font(d, lab, FB, 42, x1 - x0 - 40), fill=mixc(WHT, p), anchor="mm")
+    val = str(side.get("display", side.get("value", "")))
+    d.text((cx, (y0 + y1) / 2 + 30 + dy), val, font=fit_font(d, val, FX, 96, x1 - x0 - 40, 40), fill=mixc(c, p), anchor="mm")
+    sub = side.get("sub")
+    if sub:
+        d.text((cx, y1 - 70 + dy), str(sub), font=fit_font(d, str(sub), FS, 32, x1 - x0 - 40), fill=mixc(GRY, p), anchor="mm")
+
+
+def k_compare(img, d, sp, s, t, cues):
+    title_pill(d, sp.get("title"), t, s)
+    tl = s + 0.08
+    tr = max(cues[1] if len(cues) > 1 else tl + 0.6, tl + 0.35)
+    _card(d, (90, 620, 520, 1180), sp.get("left", {}), t, tl, 0)
+    _card(d, (560, 620, 990, 1180), sp.get("right", {}), t, tr, 0)
+    p = ease((t - tr - 0.15) / 0.3)
+    if p > 0:
+        r = 52 * (0.6 + 0.4 * eout((t - tr - 0.15) / 0.3))
+        d.ellipse((W / 2 - r, 900 - r, W / 2 + r, 900 + r), fill=mixc((255, 255, 255), p), outline=BG, width=8)
+        d.text((W / 2, 900), str(sp.get("vs", "VS")), font=font(FX, 36), fill=BG, anchor="mm")
+    takeaway(d, sp.get("takeaway"), t, tr + 0.7)
+    return img
+
+
+def k_line(img, d, sp, s, t, cues):
+    title_pill(d, sp.get("title"), t, s)
+    pts = sp.get("points", [])[:12]
+    if len(pts) < 2:
+        return img
+    t0 = min(cues[0] if cues else s + 0.15, s + 0.3)
+    X0, X1, Y0, Y1 = 150, 930, 660, 1160
+    vals = [float(p.get("value", 0)) for p in pts]
+    lo, hi = min(vals), max(vals)
+    if sp.get("zero", True) and lo > 0:
+        lo = 0
+    rngv = (hi - lo) or 1
+    xy = [(X0 + (X1 - X0) * i / (len(pts) - 1), Y1 - (v - lo) / rngv * (Y1 - Y0)) for i, v in enumerate(vals)]
+    a = ease((t - s) / 0.3)
+    for k in range(4):
+        y = Y0 + (Y1 - Y0) * k / 3
+        d.line((X0, y, X1, y), fill=mixc((32, 33, 37), a), width=2)
+    d.line((X0, Y1, X1, Y1), fill=mixc((90, 90, 90), a), width=4)
+    c = col(sp.get("color"), "green")
+    p = eout((t - t0) / 1.4)
+    total = p * (len(xy) - 1)
+    full = int(total)
+    draw = xy[:full + 1]
+    if full < len(xy) - 1:
+        fr = total - full; (ax, ay), (bx, by) = xy[full], xy[full + 1]
+        draw = draw + [(ax + (bx - ax) * fr, ay + (by - ay) * fr)]
+    if len(draw) >= 2 and t >= t0:
+        poly = [(draw[0][0], Y1)] + draw + [(draw[-1][0], Y1)]
+        ov = Image.new("RGBA", (W, H), (0, 0, 0, 0)); ImageDraw.Draw(ov).polygon(poly, fill=c + (40,))
+        img.paste(Image.alpha_composite(img.convert("RGBA"), ov).convert("RGB"))
+        d = ImageDraw.Draw(img)
+        d.line(draw, fill=c, width=10, joint="curve")
+    n = len(pts)
+    for i, (x, y) in enumerate(xy):
+        if t >= t0 and i <= total + 0.001:
+            d.ellipse((x - 11, y - 11, x + 11, y + 11), fill=c, outline=BG, width=4)
+        if n <= 7 or i in (0, n - 1):
+            d.text((x, Y1 + 46), str(pts[i].get("label", "")), font=font(FS, 32 if n <= 7 else 30), fill=mixc(GRY, a), anchor="mm")
+    if p > 0.98 or (t - t0) > 1.4:
+        q = ease((t - t0 - 1.4) / 0.3)
+        x, y = xy[-1]
+        lab = str(sp.get("display") or pts[-1].get("display") or fmt_num(vals[-1]))
+        f = font(FX, 50); tw = d.textlength(lab, font=f)
+        bx = min(max(x, tw / 2 + 50), W - tw / 2 - 50)
+        d.rounded_rectangle((bx - tw / 2 - 24, y - 110, bx + tw / 2 + 24, y - 40), 20, fill=mixc(c, q))
+        d.text((bx, y - 75), lab, font=f, fill=mixc(BG, q, c), anchor="mm")
+        if pts[0].get("display"):
+            x0_, y0_ = xy[0]
+            d.text((x0_, y0_ - 50), str(pts[0]["display"]), font=font(FB, 40), fill=mixc(GRY, q), anchor="lm")
+    takeaway(d, sp.get("takeaway"), t, t0 + 1.8)
+    return img
+
+
+def k_percent(img, d, sp, s, t, cues):
+    title_pill(d, sp.get("title"), t, s)
+    tc = cues[0] if cues else s + 0.1
+    t0 = s + 0.08
+    dur_c = min(max(1.0, tc - t0 + 0.4), 2.6)
+    v = max(0.0, min(100.0, float(sp.get("value", 0))))
+    c = col(sp.get("color"), "gold")
+    a = ease((t - s) / 0.3)
+    cx, cy, R, wd = W / 2, 840, 250, 44
+    d.ellipse((cx - R, cy - R, cx + R, cy + R), outline=mixc((34, 35, 39), a), width=wd)
+    p = eout((t - t0) / dur_c)
+    if p > 0:
+        d.arc((cx - R, cy - R, cx + R, cy + R), -90, -90 + 360 * v / 100 * p, fill=c, width=wd)
+        dec = int(sp.get("decimals", 0))
+        d.text((cx, cy), f"{fmt_num(v * p, dec)}%", font=font(FX, 130), fill=WHT, anchor="mm")
+    lab = sp.get("label")
+    if lab:
+        q = ease((t - t0 - 0.4) / 0.35)
+        d.text((W / 2, cy + R + 90), lab, font=fit_font(d, lab, FS, 46, 920), fill=mixc(WHT, q), anchor="mm")
+    takeaway(d, sp.get("takeaway"), t, t0 + dur_c + 0.2, y=cy + R + 170)
+    return img
+
+
+def _icon(d, x, y, style, i, c, p):
+    r = 34
+    d.ellipse((x - r, y - r, x + r, y + r), fill=mixc(c, p))
+    ink = mixc(BG, p, c)
+    if style == "check":
+        d.line([(x - 15, y + 1), (x - 4, y + 13), (x + 17, y - 12)], fill=ink, width=8, joint="curve")
+    elif style == "cross":
+        d.line([(x - 13, y - 13), (x + 13, y + 13)], fill=ink, width=8); d.line([(x - 13, y + 13), (x + 13, y - 13)], fill=ink, width=8)
+    else:
+        d.text((x, y + 2), str(i + 1), font=font(FX, 38), fill=ink, anchor="mm")
+
+
+def k_list(img, d, sp, s, t, cues):
+    title_pill(d, sp.get("title"), t, s)
+    items = sp.get("items", [])[:5]
+    style = sp.get("style", "num")
+    c = col(sp.get("color"), {"check": "green", "cross": "red"}.get(style, "gold"))
+    n = len(items)
+    gap = 150 if n <= 4 else 125
+    y0 = 860 - gap * (n - 1) / 2
+    for i, it in enumerate(items):
+        txt = it.get("text", "") if isinstance(it, dict) else str(it)
+        ti = cues[i] if i < len(cues) else s + 0.15 + 0.5 * i
+        if i == 0:
+            ti = min(ti, s + 0.5)
+        p = eout((t - ti) / 0.35)
+        if p <= 0:
+            continue
+        y = y0 + i * gap; x = 120 - 60 * (1 - p)
+        d.rounded_rectangle((x, y - 58, 980, y + 58), 30, fill=mixc(CARD, p))
+        _icon(d, x + 70, y, style, i, c, p)
+        d.text((x + 130, y), txt, font=fit_font(d, txt, FB, 46, 980 - (x + 130) - 30, 30), fill=mixc(WHT, p), anchor="lm")
+    return img
+
+
+DRAW = {"headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list}
+
+
+def frame(kind, spec, s, t, cues):
+    img = Image.fromarray(bg(t)); d = ImageDraw.Draw(img)
+    out = DRAW[kind](img, d, spec, s, t, cues)
+    return np.array(out) if isinstance(out, Image.Image) else out
+
+
+def cue_words(kind, spec):
+    """Which spoken words trigger each element (None = automatic stagger)."""
+    if kind == "compare":
+        return [spec.get("left", {}).get("word"), spec.get("right", {}).get("word")]
+    if kind == "list":
+        return [(it.get("word") if isinstance(it, dict) else None) for it in spec.get("items", [])[:5]]
+    return [spec.get("word")]

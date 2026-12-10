@@ -193,7 +193,7 @@ def del_channel(slug: str, _=Depends(user)):
 # ---------- scripts ----------
 def _summary(r):
     d = json.loads(r["data"])
-    imgs = len([s for s in d.get("scenes", []) if s.get("kind", "image") != "info"])
+    imgs = len([s for s in d.get("scenes", []) if s.get("kind", "image") == "image"])
     return {"id": r["id"], "channel": r["channel"], "title": r["title"], "day": r["day"], "status": r["status"],
             "created": r["created"], "images": imgs, "target_seconds": d.get("target_seconds")}
 
@@ -234,8 +234,14 @@ def _validate(d):
         pipeline.check_script(d)
     except pipeline.JobError as e:
         raise HTTPException(400, str(e))
-    if not any(x.get("kind") == "info" for x in d.get("scenes", [])):
-        raise HTTPException(400, "Kam se kam 1 infographic (kind:'info' bar chart) scene chahiye, jahan numbers compare ho rahe hain")
+    DATA = ("info", "number", "compare", "line", "percent")
+    if not any(x.get("kind") in DATA for x in d.get("scenes", [])):
+        raise HTTPException(400, "Kam se kam 1 infographic scene chahiye (info bar chart, number, compare, line ya percent)")
+    from .engine import gfx
+    ok_kinds = ("image", "info") + gfx.KINDS
+    for i, x in enumerate(d.get("scenes", [])):
+        if x.get("kind", "image") not in ok_kinds:
+            raise HTTPException(400, f"Scene {i + 1}: kind '{x.get('kind')}' nahi chalega. Chalne wale: {', '.join(ok_kinds)}")
     tail = " ".join(re.sub(r"\[[^\]]*\]", " ", d["voice_text"]).lower().split()[-25:])
     if not re.search(r"comment|likho|follow|save kar|share kar|batao", tail):
         raise HTTPException(400, "Script ke end mein CTA chahiye (jaise 'comment karo <keyword>' ya 'haan ya na likho')")
@@ -300,7 +306,7 @@ async def edit_scene(sid: int, idx: int, request: Request, _=Depends(user)):
         if not t:
             raise HTTPException(400, "Line khali nahi ho sakti")
         _replace_scene_words(d, idx, t)
-    if "prompt" in b and d["scenes"][idx].get("kind", "image") != "info":
+    if "prompt" in b and d["scenes"][idx].get("kind", "image") == "image":
         d["scenes"][idx]["prompt"] = str(b["prompt"]).strip()
     _validate(d)
     db.ex("update scripts set data=? where id=?", (json.dumps(d, ensure_ascii=False), sid))
@@ -403,7 +409,10 @@ async def render(sid: int, kind: str = Form("preview"), images: UploadFile = Fil
     elif images is not None and images.filename:
         await _save(images, zp, 800)
         db.ex("update scripts set status='images' where id=? and status='new'", (sid,))
-    if not os.path.exists(zp):
+    sc = json.loads(db.q("select data from scripts where id=?", (sid,), one=True)["data"])
+    if not any(x.get("kind", "image") == "image" for x in sc.get("scenes", [])):
+        zp = ""
+    elif not os.path.exists(zp):
         raise HTTPException(400, "Pehle images ki ZIP upload karo")
     vp = None
     if voice is not None and voice.filename:

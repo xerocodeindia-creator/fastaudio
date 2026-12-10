@@ -1,6 +1,6 @@
 """One job: script + images ZIP (+ optional voice MP3) -> final MP4."""
 import json, os, re, zipfile, shutil
-from . import voice, captions, render, sound
+from . import voice, captions, render, sound, gfx
 
 IMG_EXT = (".png", ".jpg", ".jpeg", ".webp")
 
@@ -10,7 +10,7 @@ class JobError(Exception):
 
 
 def image_scenes(script):
-    return [s for s in script["scenes"] if s.get("kind", "image") != "info"]
+    return [s for s in script["scenes"] if s.get("kind", "image") == "image"]
 
 
 def check_script(script):
@@ -55,8 +55,8 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
     os.makedirs(job_dir, exist_ok=True)
     check_script(script)
     progress("images", 0)
-    imgs = extract_images(zip_path, os.path.join(job_dir, "img"))
     need = len(image_scenes(script))
+    imgs = extract_images(zip_path, os.path.join(job_dir, "img")) if need else []
     if len(imgs) < need:
         raise JobError(f"Sirf {len(imgs)} images mili, is script ko {need} chahiye. Baaki {need - len(imgs)} images bana ke saari ek saath daalo.")
     imgs = imgs[:need]
@@ -88,7 +88,7 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
 
     # scenes -> shots
     progress("prepare", 0)
-    shots, k, img_i, info_events = [], 0, 0, []
+    shots, k, img_i, info_events, off = [], 0, 0, [], []
     for si, sc in enumerate(script["scenes"]):
         n = len([w for w in sc["text"].split() if voice.norm(w)])
         start = 0.0 if si == 0 else wt[k][1]
@@ -111,6 +111,24 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
                 bt.append(max(t0, start + 0.05))
             sh["info"] = info; sh["bar_times"] = bt
             info_events.append((bt, (bt[-1] + 0.55) if (bt and info.get("takeaway")) else None))
+        elif kind in gfx.KINDS:
+            spec = sc.get("gfx") or sc.get(kind) or {}
+            cues, pos = [], rng[0]
+            for i, wd in enumerate(gfx.cue_words(kind, spec)):
+                t0 = None
+                if wd:
+                    target = voice.norm(str(wd).split()[0])
+                    for j in range(pos, rng[1]):
+                        if target and voice.norm(wt[j][0]).startswith(target):
+                            t0 = wt[j][1]; pos = j + 1; break
+                if t0 is None:
+                    t0 = start + 0.12 + 0.55 * i
+                cues.append(max(t0, start + 0.05))
+            sh.update({"kind": "gfx", "gkind": kind, "spec": spec, "cues": cues})
+            if kind != "headline":
+                info_events.append((cues, None, "pop"))
+            if kind == "headline" and not spec.get("caption"):
+                off.append(rng)
         else:
             sh["img"] = render.prep_image(imgs[img_i][1]); img_i += 1
         shots.append(sh)
@@ -125,7 +143,8 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
     breaks, k2 = set(), 0
     for sc in script["scenes"]:
         k2 += len([w for w in sc["text"].split() if voice.norm(w)]); breaks.add(k2 - 1)
-    caps = captions.build(wt, script.get("caption_replacements", []), breaks=breaks)
+    off_t = [(wt[a][1] - 0.01, wt[b - 1][2] + 0.01) for a, b in off if b > a]
+    caps = captions.build(wt, script.get("caption_replacements", []), off_ranges=off_t, breaks=breaks)
     json.dump(caps, open(os.path.join(job_dir, "caps.json"), "w"), ensure_ascii=False)
 
     progress("sound", 0)

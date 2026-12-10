@@ -40,3 +40,18 @@ Rules
 - Split the image scenes into batches of at most 17 (17 + 17 + 16 for ~50 images; more batches for longer reels).
 - Each batch is one self-contained prompt the user pastes into Google Flow. Start it with: the style line, the recurring character description, the product rule, "Make N separate 9:16 vertical images, one per numbered scene, in this order", then the numbered scenes ("01. ...", "02. ...") using the global image numbers.
 - Every scene prompt is concrete and literal to the words spoken in that scene (who, where, what is happening, light, mood colour, camera angle).
+
+## Infographic-only reels (channels whose rules say "MODE: INFOGRAPHIC", e.g. `finance`)
+No images at all: every scene is a graphic the website draws on a black background (Poppins, animated). Do NOT write `prompt`, `prompt_batches` or image scenes for these channels (`prompt_batches` = []).
+Use a new scene about every 2-4 seconds of final video (a 30-40 s reel = 9-14 scenes; a scene can hold one or two short sentences). Mix the kinds so the reel keeps changing; never two of the same kind in a row if avoidable. First scene = `headline` hook. Last scene = `headline` with the CTA.
+
+Each scene: `{"text": "<spoken words of this scene>", "kind": "<kind>", "gfx": {...}}` (bar chart keeps using `"kind":"info","info":{...}` as above). On-screen text: short, numbers in digits, ₹ sign, no long sentences.
+- `headline`: `{"text": "₹10,000 har mahina 10 saal tak", "highlight": "10 saal", "color": "gold", "sub": "optional small grey line", "title": "optional pill"}` — big bold words pop in, highlighted words coloured + underlined. Captions are hidden on headline scenes (the screen already says it), so keep its on-screen text close to what is spoken.
+- `number`: `{"value": 1730000, "prefix": "₹", "suffix": "", "decimals": 0, "label": "FD: 10 saal baad", "sub": "optional", "color": "green", "word": "satrah", "takeaway": "optional red line"}` — counts up from 0 (or `from`) and lands on `value` when `word` is spoken. Indian grouping (17,30,000) is automatic. For crores/lakhs you may use `value: 4.5, suffix: " lakh crore", decimals: 1`.
+- `compare`: `{"title": "optional", "left": {"label": "FD", "display": "₹17.3L", "color": "grey", "sub": "7% byaaj"}, "right": {"label": "SIP", "display": "₹23L", "color": "green", "word": "SIP"}, "takeaway": "optional"}` — two cards; the right card appears on its `word`.
+- `line`: `{"title": "Sone ka daam (₹/10g)", "points": [{"label": "2016", "value": 29000, "display": "₹29k"}, ... up to 12], "display": "₹1.3L", "color": "green" (or "red" for a fall), "takeaway": "optional"}` — the line draws itself; `display` is the bubble on the last point. Use real data points only.
+- `percent`: `{"value": 72, "decimals": 0, "label": "logon ke paas term insurance nahi", "color": "red", "word": "bahattar"}` — ring fills to the value.
+- `list`: `{"title": "3 galtiyan", "style": "num" | "check" | "cross", "items": [{"text": "Minimum due mat bharo", "word": "minimum"}, ...]}` — 2-5 short items, each appears on its `word`.
+- `info`: the bar chart described above (2-5 bars).
+Colours: `green` (badhna/fayda), `red` (girna/nuksaan/galti), `gold` (highlight), `grey` (neutral/purana), `blue`, `white`.
+At least 3 data scenes (`number`, `compare`, `line`, `percent`, `info`) per reel. `punch_words`, `caption_replacements`, `post`, `facts` as usual; `fx` is ignored.

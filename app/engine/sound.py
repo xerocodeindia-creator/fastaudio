@@ -38,11 +38,14 @@ def make_sfx(path, dur, info_events):
         i = int(max(0, t) * SR); n = min(len(sig), len(out) - i)
         if n > 0:
             out[i:i + n] += sig[:n] * g
-    for bars, tk in info_events:
+    for ev in info_events:
+        bars, tk = ev[0], ev[1]
+        light = len(ev) > 2 and ev[2] == "pop"
         for i, t in enumerate(bars):
-            add(pop(1 + 0.12 * i), t - 0.03, 0.32)
-            for k in range(6):
-                add(tick(), t + 0.1 + k * 0.12, 0.07)
+            add(pop(1 + 0.12 * i), t - 0.03, 0.26 if light else 0.32)
+            if not light:
+                for k in range(6):
+                    add(tick(), t + 0.1 + k * 0.12, 0.07)
         if tk is not None:
             add(thump(), tk, 0.38); add(shimmer(), tk, 0.4)
     out = np.clip(out, -1, 1)

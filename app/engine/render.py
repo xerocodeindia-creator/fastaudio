@@ -201,6 +201,15 @@ def render(shots, words, caps, punch_times, mix_wav, out_path, dur, scale=1.0, c
     def shot_frame(sh, t):
         if sh["kind"] == "info":
             return info_frame(sh["info"], sh["start"], t, sh["bar_times"])
+        if sh["kind"] == "gfx":
+            from . import gfx
+            f = gfx.frame(sh["gkind"], sh["spec"], sh["start"], t, sh["cues"])
+            p = eout((t - sh["start"]) / max(sh["end"] - sh["start"], 0.01))
+            z = (1.0 + 0.025 * p) * (1 + 0.03 * punch(t))
+            if abs(z - 1) > 0.002:
+                M = cv2.getRotationMatrix2D((W / 2, H * 0.46), 0, z)
+                f = cv2.warpAffine(np.ascontiguousarray(f), M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            return f
         s, e = sh["start"], sh["end"]; z0, z1, x0, y0, x1, y1 = sh["mov"]
         p = eout((t - s) / max(e - s, 0.01)); im = sh["img"]; h, w = im.shape[:2]
         base = min(w / W, h / H)

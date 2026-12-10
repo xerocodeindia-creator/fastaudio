@@ -113,9 +113,9 @@ async function scripts(){const M=$('#main');M.innerHTML='<p class="msg">Load ho 
  <div class="tabs">${chs.length>1?`<button data-c="" class="${chFilter?'':'on'}">Sab channel</button>`:''}${chs.map(c=>`<button data-c="${esc(c.slug)}" class="${chFilter===c.slug||chs.length===1?'on':''}">${esc(c.name)} <small>${live.filter(s=>s.channel===c.slug&&!['video','approved','posted'].includes(s.status)).length}</small></button>`).join('')}</div>
  <div class="seg wide">${Object.entries(F).map(([k,[t,f]])=>`<button data-f="${k}" class="${stFilter===k?'on':''}">${t} (${inCh.filter(f).length})</button>`).join('')}</div>
  ${shown.length?'':`<div class="card msg">${stFilter==='todo'?'Sab ho gaya! Nayi scripts kal subah aayengi.':'Yahan abhi kuch nahi.'}</div>`}
- ${Object.entries(groups).map(([d,arr])=>`<h3 class="dh">${esc(dayLabel(d))} · ${arr.length} script</h3><div class="list">${arr.map(s=>{const st=STEP[s.status]||STEP.new;
-  return `<div class="item" data-id="${s.id}"><div class="t">${esc(s.title)}</div><div class="m">${chs.length>1&&!chFilter?esc((chs.find(c=>c.slug===s.channel)||{}).name||s.channel)+' · ':''}${s.images} images${s.target_seconds?' · '+s.target_seconds+' sec':''}</div>
-  <div class="row" style="justify-content:space-between;margin-top:8px">${dots(st.n)}<span class="go">${st.next}</span></div></div>`}).join('')}</div>`).join('')}`;
+ ${Object.entries(groups).map(([d,arr])=>`<h3 class="dh">${esc(dayLabel(d))} · ${arr.length} script</h3><div class="list">${arr.map(s=>{const st=STEP[s.status]||STEP.new;const nx=(!s.images&&s.status==='new')?'Video banao →':st.next;
+  return `<div class="item" data-id="${s.id}"><div class="t">${esc(s.title)}</div><div class="m">${chs.length>1&&!chFilter?esc((chs.find(c=>c.slug===s.channel)||{}).name||s.channel)+' · ':''}${s.images?s.images+' images':'📊 Infographic'}${s.target_seconds?' · '+s.target_seconds+' sec':''}</div>
+  <div class="row" style="justify-content:space-between;margin-top:8px">${dots(st.n)}<span class="go">${nx}</span></div></div>`}).join('')}</div>`).join('')}`;
  if($('#hideHelp'))$('#hideHelp').onclick=()=>{LS.set('helpHidden',true);scripts()};
  if($('#fixW'))$('#fixW').onclick=()=>go('settings');
  M.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{chFilter=b.dataset.c;scripts()});
@@ -143,19 +143,19 @@ function orderImages(files){const imgs=[...files].filter(f=>/^image\//.test(f.ty
 
 // ---------- script detail ----------
 async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+id);const d=s.data;
- const need=d.scenes.filter(x=>(x.kind||'image')!=='info').length;const post=d.post||{};const st=(STEP[s.status]||STEP.new).n;
+ const need=d.scenes.filter(x=>(x.kind||'image')==='image').length;const GFXN={info:'Bar chart',headline:'Headline',number:'Bada number',compare:'Compare',line:'Line chart',percent:'Percent',list:'List'};const post=d.post||{};const st=(STEP[s.status]||STEP.new).n;
  const cp=LS.get('cp'+id,{});const batches=d.prompt_batches||[];
- let n=0;const rows=d.scenes.map(x=>{if((x.kind||'image')==='info')return `<tr><td class="n">📊</td><td>${esc(x.text)}</td><td class="p msg">Bar chart website khud banayegi</td></tr>`;n++;
+ let n=0;const rows=d.scenes.map(x=>{if((x.kind||'image')!=='image')return `<tr><td class="n">📊</td><td>${esc(x.text)}</td><td class="p msg">${GFXN[x.kind]||'Graphic'} website khud banayegi</td></tr>`;n++;
   return `<tr><td class="n">${String(n).padStart(2,'0')}</td><td>${esc(x.text)}</td><td class="p">${esc(x.prompt||'')} <button class="btn sec sm" data-cp="${esc(x.prompt||'')}">Copy</button></td></tr>`}).join('');
  const sec=(k,title,sub,body,open)=>`<details class="step card" ${open?'open':''}><summary><span class="num ${k<st?'done':''}">${k<st?'✓':k}</span><span><b>${title}</b><small>${sub}</small></span></summary><div class="sb">${body}</div></details>`;
  M.innerHTML=`<div class="row" style="margin-bottom:10px;justify-content:space-between"><button class="btn sec sm" id="back">← Sab scripts</button><div class="more"><button class="btn sec sm" id="moreB">⋯ Aur</button><div class="menu" id="menu" hidden><button id="appr">Approve mark karo</button><button id="edit">Script edit (JSON)</button><button id="arch" class="err">Archive (hatao)</button></div></div></div>
- <div class="card"><h2>${esc(s.title)}</h2><div class="msg">${need} images${d.target_seconds?' · lagbhag '+d.target_seconds+' sec ki reel':''}</div>${dots(st)}</div>
+ <div class="card"><h2>${esc(s.title)}</h2><div class="msg">${need?need+' images':'Infographic reel (images nahi chahiye)'}${d.target_seconds?' · lagbhag '+d.target_seconds+' sec ki reel':''}</div>${dots(st)}</div>
  ${sec(1,'Script padh lo','Aawaz website khud banayegi, aapko record nahi karna',`<div class="script">${esc(d.voice_text)}</div><div class="row" style="margin-top:8px"><button class="btn sec sm" id="cpS">Script copy</button></div>${d.facts?`<details><summary class="msg">Facts aur source</summary><p class="msg">${esc(d.facts)}</p></details>`:''}`,false)}
- ${sec(2,'Google Flow mein images banao',`${batches.length} prompt · ${need} images`,`<p class="msg">Har prompt copy karo → Google Flow mein paste karo → jo images bane unhe download karo. Phir agla prompt. Images usi order mein download karna.</p>
+ ${need?sec(2,'Google Flow mein images banao',`${batches.length} prompt · ${need} images`,`<p class="msg">Har prompt copy karo → Google Flow mein paste karo → jo images bane unhe download karo. Phir agla prompt. Images usi order mein download karna.</p>
   ${batches.map((b,i)=>`<div class="batch"><div class="row" style="justify-content:space-between"><b>Prompt ${i+1} <span class="msg">/ ${batches.length}</span></b><button class="btn sm ${cp[i]?'sec':''}" data-b="${i}">${cp[i]?'✓ Copy ho gaya':'Copy karo'}</button></div><details><summary class="msg">Prompt dekho</summary><pre>${esc(b)}</pre></details></div>`).join('')}
   <details style="margin-top:10px"><summary class="msg">Har image ka alag prompt (agar koi image dobara banani ho)</summary><table><tr><th>#</th><th>Bola jayega</th><th>Prompt</th></tr>${rows}</table></details>
-  <p class="msg"><a href="/api/scripts/${id}/prompts.txt">Saare prompts .txt mein download</a></p>`,st<=2)}
- ${sec(3,'Images daalo aur video banao','Saari images ek saath select karo',`<div class="drop big" id="dz"><b>📁 Images yahan daalo</b><br><small>Saari ${need} images ek saath select karo (ya ZIP). Naam badalne ki zarurat nahi.</small></div>
+  <p class="msg"><a href="/api/scripts/${id}/prompts.txt">Saare prompts .txt mein download</a></p>`,st<=2):sec(2,'Images ki zarurat nahi','Is reel mein sirf graphics hain, website khud banayegi','<p class="msg">Seedha step 3 mein Preview banao dabao.</p>',false)}
+ ${sec(3,need?'Images daalo aur video banao':'Video banao',need?'Saari images ek saath select karo':'Bas Preview dabao, aawaz aur graphics website banayegi',`<div class="drop big" id="dz" ${need?'':'hidden'}><b>📁 Images yahan daalo</b><br><small>Saari ${need} images ek saath select karo (ya ZIP). Naam badalne ki zarurat nahi.</small></div>
   <input type="file" id="zf" accept="image/*,.zip" multiple hidden><div id="pick"></div>
   <details style="margin-top:8px"><summary class="msg">Apni aawaz ki MP3 hai? (zaroori nahi)</summary><div class="drop" id="dv" style="margin-top:6px">MP3 yahan daalo</div><input type="file" id="vf" accept="audio/*" hidden></details>
   <div class="row" style="margin-top:12px"><button class="btn" id="pv">▶ Preview banao (2-4 min)</button></div>
@@ -208,9 +208,9 @@ async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+i
  let edLoaded=false;
  const edNote=()=>{$('#edNote').hidden=false};
  const loadEd=async()=>{const L=$('#edList');let have={};try{have=await api(`/api/scripts/${id}/imgs`)}catch{}
-  let k=0;L.innerHTML=`<p class="msg">Image badalni hai to Flow mein us scene ka prompt copy karke nayi image banao, phir "Image badlo" dabao. Line badloge to aawaz bhi nayi banegi.</p>`+d.scenes.map((x,i)=>{const info=(x.kind||'image')==='info';const n=info?0:++k;
+  let k=0;L.innerHTML=`<p class="msg">Image badalni hai to Flow mein us scene ka prompt copy karke nayi image banao, phir "Image badlo" dabao. Line badloge to aawaz bhi nayi banegi.</p>`+d.scenes.map((x,i)=>{const info=(x.kind||'image')!=='image';const n=info?0:++k;
    return `<div class="scn" data-i="${i}" data-n="${n}"><div class="th">${info?'<span>📊</span>':have[n]?`<img src="/api/scripts/${id}/img/${n}?v=${have[n]}" loading="lazy">`:`<span>${n}</span>`}</div>
-   <div class="tx2"><div class="ln">${info?'<b>Bar chart</b> · ':`<b>#${n}</b> · `}<span class="tt">${esc(x.text)}</span></div>
+   <div class="tx2"><div class="ln">${info?`<b>${GFXN[x.kind]||'Graphic'}</b> · `:`<b>#${n}</b> · `}<span class="tt">${esc(x.text)}</span></div>
    <div class="row" style="margin-top:6px">${info?'':`<button class="btn sec sm" data-ri>Image badlo</button><button class="btn sec sm" data-pc>Prompt copy</button>`}<button class="btn sec sm" data-le>Line badlo</button></div>
    <div class="le" hidden><input value="${esc(x.text)}"><div class="row" style="margin-top:6px"><button class="btn sm" data-ls>Save</button><button class="btn sec sm" data-lc>Cancel</button></div></div></div><input type="file" accept="image/*" hidden></div>`}).join('');
   L.querySelectorAll('.scn').forEach(el=>{const i=+el.dataset.i,n=+el.dataset.n,x=d.scenes[i],fi=el.querySelector('input[type=file]'),le=el.querySelector('.le');
