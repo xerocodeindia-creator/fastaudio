@@ -131,6 +131,9 @@ async function makeZip(items){const d=new Date(),DD=((d.getFullYear()-1980)<<9)|
   cen.push(new Uint8Array(c.buffer),name);off+=30+name.length+data.length}
  const cs=cen.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,items.length,true);e.setUint16(10,items.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
+async function shrink(f){try{const bm=await createImageBitmap(f);const sc=Math.min(1,2560/Math.max(bm.width,bm.height));
+ const c=document.createElement('canvas');c.width=Math.round(bm.width*sc);c.height=Math.round(bm.height*sc);c.getContext('2d').drawImage(bm,0,0,c.width,c.height);bm.close&&bm.close();
+ return await new Promise(r=>c.toBlob(b=>r(b||f),'image/jpeg',0.92))}catch{return f}}
 function orderImages(files){const imgs=[...files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name));
  const num=f=>{const m=f.name.match(/\d+/g);return m?+m[m.length-1]:null};
  const ns=imgs.map(num).sort((a,b)=>a-b);const allNum=imgs.length&&ns.every(x=>x!==null)&&(ns[0]===0||ns[0]===1)&&ns.every((x,i)=>x===ns[0]+i);
@@ -167,7 +170,7 @@ async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+i
  $('#appr').onclick=async()=>{await api(`/api/scripts/${id}/status`,{method:'POST',body:JSON.stringify({status:'approved'})});toast('Approved');detail(id)};
  $('#arch').onclick=async()=>{if(confirm('Is script ko hata dein?')){await api('/api/scripts/'+id,{method:'DELETE'});go('scripts')}};
  $('#edit').onclick=()=>go('add',{id,data:d});
- let zfile=null,imgs=null,vfile=null;
+ let zfile=null,imgs=null,vfile=null,uploaded=false;
  const showPick=()=>{const P=$('#pick');if(zfile){P.innerHTML=`<p class="msg">ZIP: <b>${esc(zfile.name)}</b></p>`;return}if(!imgs){P.innerHTML='';return}
   const ok=imgs.imgs.length===need;P.innerHTML=`<p class="${ok?'msg':'msg err'}">${imgs.imgs.length} / ${need} images ${ok?'✓':'— '+(imgs.imgs.length<need?(need-imgs.imgs.length)+' kam hain':'zyada hain, pehli '+need+' lagengi')}</p>
   <p class="msg">${imgs.byName?'Naam ke number se lagayi hain.':'Download ke order se lagayi hain.'} Neeche check kar lo:</p><div class="thumbs">${imgs.imgs.map((f,i)=>`<figure><img src="${URL.createObjectURL(f)}" loading="lazy"><figcaption>${i+1}</figcaption></figure>`).join('')}</div>`};
@@ -176,10 +179,14 @@ async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+i
  $('#dz').onclick=()=>$('#zf').click();$('#zf').onchange=e=>take(e.target.files);$('#dz').ondragover=e=>e.preventDefault();$('#dz').ondrop=e=>{e.preventDefault();take(e.dataTransfer.files)};
  $('#dv').onclick=()=>$('#vf').click();$('#vf').onchange=e=>{vfile=e.target.files[0];if(vfile){$('#dv').classList.add('has');$('#dv').innerHTML='Aawaz: <b>'+esc(vfile.name)+'</b>'}};
  const start=async kind=>{const fd=new FormData();fd.append('kind',kind);const m=$('#rmsg');m.className='msg';
-  try{if(imgs){if(imgs.imgs.length<need&&!confirm(`Sirf ${imgs.imgs.length} images hain, ${need} chahiye. Phir bhi bhejein?`))return;m.textContent='Images pack ho rahi hain...';
-    const items=imgs.imgs.slice(0,need).map((f,i)=>({blob:f,name:String(i+1).padStart(3,'0')+'.'+((f.name.split('.').pop()||'jpg').toLowerCase())}));fd.append('images',await makeZip(items),'images.zip')}
+  try{if(imgs){if(imgs.imgs.length<need&&!confirm(`Sirf ${imgs.imgs.length} images hain, ${need} chahiye. Phir bhi bhejein?`))return;
+    const list=imgs.imgs.slice(0,need);await api(`/api/scripts/${id}/img_reset`,{method:'POST'});let doneN=0;
+    const one=async(f,i)=>{const blob=await shrink(f);for(let t=0;t<4;t++){try{const f2=new FormData();f2.append('n',i+1);f2.append('file',blob,String(i+1).padStart(3,'0')+'.jpg');
+      await api(`/api/scripts/${id}/img`,{method:'POST',body:f2});doneN++;m.textContent=`Images upload ho rahi hain: ${doneN} / ${list.length}`;return}catch(e){if(t===3)throw new Error(`Image ${i+1} upload nahi hui (internet check karo) — dobara Preview dabao`);await new Promise(r=>setTimeout(r,1500*(t+1)))}}};
+    m.textContent=`Images upload ho rahi hain: 0 / ${list.length}`;let next=0;await Promise.all([0,1,2].map(async()=>{while(next<list.length){const i=next++;await one(list[i],i)}}));
+    fd.append('use_uploaded','1');imgs=null;uploaded=true}
    else if(zfile)fd.append('images',zfile);
-   if(vfile)fd.append('voice',vfile);m.textContent=(imgs||zfile)?'Upload ho raha hai...':'Shuru kar raha hoon...';
+   if(vfile)fd.append('voice',vfile);m.textContent=zfile?'ZIP upload ho rahi hai...':'Shuru kar raha hoon...';
    const r=await api(`/api/scripts/${id}/render`,{method:'POST',body:fd});watch(r.job,id)}catch(e){m.className='msg err';m.textContent=e.message.includes('ZIP upload')?'Pehle images daalo (upar wale box mein).':e.message}};
  $('#pv').onclick=()=>start('preview');
  const showVid=j=>{$('#vid').innerHTML=`<video src="/api/jobs/${j.id}/video" controls playsinline preload="metadata"></video>

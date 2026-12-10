@@ -293,13 +293,45 @@ async def _save(up: UploadFile, dest, limit_mb):
             f.write(chunk)
 
 
+@app.post("/api/scripts/{sid}/img_reset")
+def img_reset(sid: int, _=Depends(user)):
+    shutil.rmtree(os.path.join(UP, str(sid), "imgs"), ignore_errors=True)
+    return {"ok": True}
+
+
+@app.post("/api/scripts/{sid}/img")
+async def img_one(sid: int, n: int = Form(...), file: UploadFile = File(...), _=Depends(user)):
+    if not (1 <= n <= 400) or not db.q("select id from scripts where id=?", (sid,), one=True):
+        raise HTTPException(400, "Galat image")
+    ext = os.path.splitext(file.filename or "")[1].lower()
+    ext = ext if ext in (".jpg", ".jpeg", ".png", ".webp") else ".jpg"
+    d = os.path.join(UP, str(sid), "imgs"); os.makedirs(d, exist_ok=True)
+    for old in os.listdir(d):
+        if old.startswith(f"{n:03d}."):
+            os.remove(os.path.join(d, old))
+    await _save(file, os.path.join(d, f"{n:03d}{ext}"), 40)
+    return {"ok": True}
+
+
 @app.post("/api/scripts/{sid}/render")
-async def render(sid: int, kind: str = Form("preview"), images: UploadFile = File(None), voice: UploadFile = File(None), _=Depends(user)):
+async def render(sid: int, kind: str = Form("preview"), images: UploadFile = File(None), voice: UploadFile = File(None),
+                 use_uploaded: int = Form(0), _=Depends(user)):
     if not db.q("select id from scripts where id=?", (sid,), one=True):
         raise HTTPException(404)
     d = os.path.join(UP, str(sid)); os.makedirs(d, exist_ok=True)
     zp = os.path.join(d, "images.zip")
-    if images is not None and images.filename:
+    if use_uploaded:
+        idir = os.path.join(d, "imgs")
+        files = sorted(os.listdir(idir)) if os.path.isdir(idir) else []
+        if not files:
+            raise HTTPException(400, "Images upload nahi hui, dobara daalo")
+        import zipfile
+        with zipfile.ZipFile(zp + ".tmp", "w", zipfile.ZIP_STORED) as z:
+            for f in files:
+                z.write(os.path.join(idir, f), f)
+        os.replace(zp + ".tmp", zp)
+        db.ex("update scripts set status='images' where id=? and status='new'", (sid,))
+    elif images is not None and images.filename:
         await _save(images, zp, 800)
         db.ex("update scripts set status='images' where id=? and status='new'", (sid,))
     if not os.path.exists(zp):
