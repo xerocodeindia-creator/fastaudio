@@ -98,8 +98,9 @@ function dayLabel(d){const t=new Date(Date.now()+5.5*3600e3).toISOString().slice
 // ---------- scripts (home) ----------
 let stFilter='todo';
 async function scripts(){const M=$('#main');M.innerHTML='<p class="msg">Load ho raha hai...</p>';
- const [list,chs,set]=await Promise.all([api('/api/scripts'),api('/api/channels'),api('/api/settings')]);
- const live=list.filter(s=>s.status!=='archived');
+ const [list,chs0,set]=await Promise.all([api('/api/scripts'),api('/api/channels'),api('/api/settings')]);
+ const chs=chs0.filter(c=>c.active);
+ const live=list.filter(s=>s.status!=='archived'&&!s.images&&chs.some(c=>c.slug===s.channel));
  if(chFilter&&!chs.some(c=>c.slug===chFilter))chFilter='';
  const inCh=live.filter(s=>!chFilter||s.channel===chFilter);
  const F={todo:['Karna baaki',s=>!['video','approved','posted'].includes(s.status)],ready:['Video ready',s=>['video','approved'].includes(s.status)],posted:['Post ho gaye',s=>s.status==='posted'],all:['Sab',s=>true]};
@@ -108,7 +109,7 @@ async function scripts(){const M=$('#main');M.innerHTML='<p class="msg">Load ho 
  if(chs.some(c=>c.active&&!/^[A-Za-z0-9]{16,40}$/.test(c.voice_id||'')))warn.push('kisi channel ki aawaz list se nahi chuni');
  const groups={};shown.forEach(s=>(groups[s.day]=groups[s.day]||[]).push(s));
  M.innerHTML=`${LS.get('helpHidden',false)?'':`<div class="card help"><div class="row" style="justify-content:space-between"><h2>Kaise kaam karta hai</h2><button class="btn sec sm" id="hideHelp">Samajh gaya</button></div>
-  <ol class="howto"><li><b>Roz subah naye topic aate hain</b><span>Har topic ke neeche buttons hain.</span></li><li><b>Pasand aaya to ✅ Ye banao</b><span>Nahi pasand to ✕ Skip. Sirf chune hue topic ki video banegi.</span></li><li><b>Video apne aap banegi</b><span>2-3 minute mein "Video ready" mein mil jaayegi.</span></li><li><b>Image wali scripts</b><span>Unko kholo, Google Flow se images banake upload karo.</span></li></ol></div>`}
+  <ol class="howto"><li><b>Roz subah naye topic aate hain</b><span>Har topic ke neeche buttons hain.</span></li><li><b>Pasand aaya to ✅ Ye banao</b><span>Nahi pasand to ✕ Skip. Sirf chune hue topic ki video banegi.</span></li><li><b>Video apne aap banegi</b><span>2-3 minute mein "Video ready" mein mil jaayegi.</span></li><li><b>Download karke post karo</b><span>Video kholo, HD download karo.</span></li></ol></div>`}
  ${warn.length?`<div class="card warnbox"><b>Video banane se pehle:</b> ${warn.join(' aur ')}. <button class="btn sm" id="fixW">Abhi theek karo</button></div>`:''}
  <div class="tabs">${chs.length>1?`<button data-c="" class="${chFilter?'':'on'}">Sab channel</button>`:''}${chs.map(c=>`<button data-c="${esc(c.slug)}" class="${chFilter===c.slug||chs.length===1?'on':''}">${esc(c.name)} <small>${live.filter(s=>s.channel===c.slug&&!['video','approved','posted'].includes(s.status)).length}</small></button>`).join('')}</div>
  <div class="seg wide">${Object.entries(F).map(([k,[t,f]])=>`<button data-f="${k}" class="${stFilter===k?'on':''}">${t} (${inCh.filter(f).length})</button>`).join('')}</div>
@@ -246,7 +247,7 @@ async function add(arg){const M=$('#main');
  $('#sv').onclick=async()=>{try{const d=JSON.parse($('#js').value);if(arg){await api('/api/scripts/'+arg.id,{method:'PUT',body:JSON.stringify(d)});go('detail',arg.id)}else{const r=await api('/api/scripts',{method:'POST',body:JSON.stringify(d)});go('detail',r.ids[0])}}catch(e){$('#e').textContent=e.message}}}
 
 // ---------- settings ----------
-async function settings(){const M=$('#main');const [s,chs]=await Promise.all([api('/api/settings'),api('/api/channels')]);
+async function settings(){const M=$('#main');const [s,chs1]=await Promise.all([api('/api/settings'),api('/api/channels')]);const chs=chs1.filter(c=>c.active);
  let voices=null,vErr='';if(s.elevenlabs_key_set){try{voices=await api('/api/voices')}catch(e){vErr=e.message}}
  const vsel=c=>{const cur=c.voice_id||'';if(!voices)return `<input name="voice_id" value="${esc(cur)}" placeholder="${s.elevenlabs_key_set?'Voice ID (ElevenLabs → Voices → ID copy)':'Pehle upar ElevenLabs key daalo'}">`;
   const has=voices.some(v=>v.voice_id===cur);const byName=!has&&cur?voices.find(v=>v.name.toLowerCase().includes(cur.toLowerCase().split('–')[0].trim())):null;
