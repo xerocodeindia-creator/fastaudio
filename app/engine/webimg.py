@@ -18,13 +18,14 @@ def _get(url, timeout=20):
     host = urllib.parse.urlparse(url).hostname or ""
     if host not in OK_HOSTS:
         raise ValueError("only Wikimedia")
+    time.sleep(0.4)
     for i in range(3):
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
             if e.code in (429, 503) and i < 2:
-                time.sleep(2 + 3 * i); continue
+                time.sleep(3 + 5 * i); continue
             raise
 
 
@@ -37,7 +38,21 @@ def _strip(h):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", h or "")).strip()
 
 
+def _page_logo(name):
+    """The picture in a Wikipedia article's infobox (for companies this is usually the logo)."""
+    for t in (name, f"{name} (company)"):
+        r = _api(WIKI, action="query", titles=t, prop="pageimages", piprop="name", pilicense="any", redirects=1)
+        for pg in r.get("query", {}).get("pages", []):
+            if pg.get("pageimage"):
+                return "File:" + pg["pageimage"]
+    return None
+
+
 def _search(q, base=API):
+    if base == WIKI and q.lower().endswith(" logo"):
+        hit = _page_logo(q[:-5].strip())
+        if hit:
+            return hit
     r = _api(base, action="query", list="search", srsearch=q, srnamespace=6, srlimit=8)
     hits = [h["title"] for h in r.get("query", {}).get("search", [])]
     want = "logo" in q.lower()
@@ -53,7 +68,7 @@ def resolve(ref, width=900):
         return None
     ref = str(ref).strip()
     os.makedirs(CACHE, exist_ok=True)
-    key = hashlib.sha1(f"v2|{ref}|{width}".encode()).hexdigest()[:16]
+    key = hashlib.sha1(f"v3|{ref}|{width}".encode()).hexdigest()[:16]
     meta = os.path.join(CACHE, key + ".json")
     if os.path.exists(meta):
         m = json.load(open(meta))
@@ -62,11 +77,12 @@ def resolve(ref, width=900):
         if m.get("missing") and time.time() - os.path.getmtime(meta) < 86400:
             return None
     try:
+        order = (WIKI, API) if ref.lower().startswith("search:") and ref.lower().endswith(" logo") else (API, WIKI)
         try:
-            m = _fetch(ref, key, width, API)
+            m = _fetch(ref, key, width, order[0])
         except LookupError:
             # many company logos are not on Commons, only on English Wikipedia (logo shown to identify the company)
-            m = _fetch(ref, key, width, WIKI)
+            m = _fetch(ref, key, width, order[1])
     except LookupError as e:
         m = {"missing": True, "error": str(e)[:200]}
     except Exception:  # noqa: BLE001  (network trouble: try again next time, do not cache)
