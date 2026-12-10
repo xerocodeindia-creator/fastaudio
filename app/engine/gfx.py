@@ -8,7 +8,7 @@ import numpy as np, cv2
 from PIL import Image, ImageDraw
 from .render import W, H, font, FB, FX, FS, ease, eout
 
-KINDS = ("headline", "number", "compare", "line", "percent", "list")
+KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map")
 BG = (11, 11, 11)
 WHT = (245, 245, 245); GRY = (150, 156, 166); DIM = (70, 72, 78); CARD = (22, 23, 26); PILL = (40, 40, 42)
 COL = {"green": (34, 197, 120), "red": (255, 77, 94), "gold": (255, 194, 75), "grey": (154, 163, 175),
@@ -317,10 +317,67 @@ def k_list(img, d, sp, s, t, cues):
     return img
 
 
-DRAW = {"headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list}
+def _bubble(d, x, y, text, p, tail_x):
+    if not text or p <= 0:
+        return
+    f = font(FB, 44)
+    words = str(text).split(); lines = wrap_words(d, words, f, 560)
+    tw = max(d.textlength(" ".join(l), font=f) for l in lines); lh = 58
+    bw, bh = tw + 60, lh * len(lines) + 36
+    sc = 0.7 + 0.3 * eout(p)
+    bw2, bh2 = bw * sc, bh * sc
+    x = min(max(x, bw2 / 2 + 40), W - bw2 / 2 - 40)
+    fill = mixc(WHT, p)
+    d.rounded_rectangle((x - bw2 / 2, y - bh2, x + bw2 / 2, y), 30, fill=fill)
+    tx = min(max(tail_x, x - bw2 / 2 + 40), x + bw2 / 2 - 40)
+    d.polygon([(tx - 18, y - 2), (tx + 18, y - 2), (tx, y + 30)], fill=fill)
+    if p > 0.6:
+        for i, l in enumerate(lines):
+            d.text((x, y - bh2 + 18 + lh / 2 + i * lh * sc), " ".join(l), font=font(FB, max(10, int(44 * sc))), fill=BG, anchor="mm")
+
+
+def k_character(img, d, sp, s, t, cues):
+    from . import voxel
+    title_pill(d, sp.get("title"), t, s)
+    arr = np.array(img)
+    two = bool(sp.get("who2"))
+    a = eout((t - s) / 0.45)
+    spots = [(330, 1290), (760, 1290)] if two else [(540, 1295)]
+    specs = [(sp.get("who", "ashu"), sp.get("mood", "explain"), sp.get("prop", ""), sp.get("say"))]
+    if two:
+        specs.append((sp.get("who2"), sp.get("mood2", "explain"), sp.get("prop2", ""), sp.get("say2")))
+    scale = 29 if two else 33
+    for i, ((who, mood, prop, say), (cx, by)) in enumerate(zip(specs, spots)):
+        slide = (1 - a) * (220 if i == 0 else -220) * (1 if two else 0)
+        rise = (1 - a) * 120
+        voxel.platform(arr, cx + slide, by + 10, rx=200 if not two else 160, color=col(sp.get("color"), "green"), a=a)
+        yaw = (0.35 if i == 0 else -0.35) if two else 0.28 * math.sin((t - s) * 0.8)
+        voxel.draw(arr, who, mood, prop, t=t - s, cx=cx + slide, base_y=by + rise, scale=scale, yaw=yaw, ph=i * 1.7, alpha=a)
+    img2 = Image.fromarray(arr); d2 = ImageDraw.Draw(img2)
+    for i, ((who, mood, prop, say), (cx, by)) in enumerate(zip(specs, spots)):
+        tb = cues[i] if i < len(cues) else s + 0.5 + 0.8 * i
+        head_top = by - (17.5 * scale * 1.02)
+        _bubble(d2, cx + (60 if not two else 0), head_top - 40, say, ease((t - tb) / 0.3), cx + 20)
+    return np.array(img2)
+
+
+_MAPS = {}
+
+
+def k_map(img, d, sp, s, t, cues):
+    from . import map3d
+    key = id(sp)
+    if key not in _MAPS:
+        _MAPS[key] = map3d.Scene(sp)
+    return map3d.frame(sp, s, t, cues, _MAPS[key])
+
+
+DRAW = {"character": k_character, "map": k_map, "headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list}
 
 
 def frame(kind, spec, s, t, cues):
+    if kind == "map":
+        return k_map(None, None, spec, s, t, cues)
     img = Image.fromarray(bg(t)); d = ImageDraw.Draw(img)
     out = DRAW[kind](img, d, spec, s, t, cues)
     return np.array(out) if isinstance(out, Image.Image) else out
@@ -332,4 +389,9 @@ def cue_words(kind, spec):
         return [spec.get("left", {}).get("word"), spec.get("right", {}).get("word")]
     if kind == "list":
         return [(it.get("word") if isinstance(it, dict) else None) for it in spec.get("items", [])[:5]]
+    if kind == "character":
+        return [spec.get("word"), spec.get("word2")] if spec.get("who2") else [spec.get("word")]
+    if kind == "map":
+        from . import map3d
+        return map3d.cue_words(spec)
     return [spec.get("word")]

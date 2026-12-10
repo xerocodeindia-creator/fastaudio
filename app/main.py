@@ -390,7 +390,7 @@ async def img_one(sid: int, n: int = Form(...), file: UploadFile = File(...), _=
 
 @app.post("/api/scripts/{sid}/render")
 async def render(sid: int, kind: str = Form("preview"), images: UploadFile = File(None), voice: UploadFile = File(None),
-                 use_uploaded: int = Form(0), _=Depends(user)):
+                 use_uploaded: int = Form(0), _=Depends(user_or_api)):
     if not db.q("select id from scripts where id=?", (sid,), one=True):
         raise HTTPException(404)
     d = os.path.join(UP, str(sid)); os.makedirs(d, exist_ok=True)
@@ -426,7 +426,7 @@ async def render(sid: int, kind: str = Form("preview"), images: UploadFile = Fil
 
 
 @app.get("/api/jobs/{jid}")
-def job(jid: int, _=Depends(user)):
+def job(jid: int, _=Depends(user_or_api)):
     r = db.q("select * from jobs where id=?", (jid,), one=True)
     if not r:
         raise HTTPException(404)
@@ -436,7 +436,7 @@ def job(jid: int, _=Depends(user)):
 
 
 @app.get("/api/jobs/{jid}/video")
-def video(jid: int, dl: int = 0, _=Depends(user)):
+def video(jid: int, dl: int = 0, _=Depends(user_or_api)):
     r = db.q("select j.video, s.title from jobs j join scripts s on s.id=j.script_id where j.id=?", (jid,), one=True)
     if not r or not r["video"] or not os.path.exists(r["video"]):
         raise HTTPException(404)
