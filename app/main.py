@@ -260,6 +260,75 @@ async def update_script(sid: int, request: Request, _=Depends(user)):
     return {"ok": True}
 
 
+def _replace_scene_words(d, idx, new_text):
+    """Change scene idx's words and the same words inside voice_text (audio tags stay where they are)."""
+    from .engine import voice as V
+    cnt = lambda t: len([w for w in V.spoken_words(t) if V.norm(w)])
+    start = sum(cnt(sc["text"]) for sc in d["scenes"][:idx])
+    n_old = cnt(d["scenes"][idx]["text"])
+    vt = d["voice_text"]
+    spans = []  # char spans of counted words in voice_text, outside [tags]
+    for m in re.finditer(r"\[[^\]]*\]|\S+", vt):
+        tok = m.group(0)
+        if tok.startswith("[") and tok.endswith("]"):
+            continue
+        for wm in re.finditer(r"[^\s\[\]]+", tok):
+            if V.norm(wm.group(0)):
+                spans.append((m.start() + wm.start(), m.start() + wm.end()))
+    if start + n_old > len(spans):
+        raise HTTPException(400, "Script aur scenes match nahi kar rahe, JSON se theek karo")
+    if n_old:
+        a, b = spans[start][0], spans[start + n_old - 1][1]
+        vt = vt[:a] + new_text.strip() + vt[b:]
+    else:
+        a = spans[start][0] if start < len(spans) else len(vt)
+        vt = vt[:a] + new_text.strip() + " " + vt[a:]
+    d["voice_text"] = re.sub(r"[ \t]{2,}", " ", vt)
+    d["scenes"][idx]["text"] = new_text.strip()
+
+
+@app.post("/api/scripts/{sid}/scene/{idx}")
+async def edit_scene(sid: int, idx: int, request: Request, _=Depends(user)):
+    r = db.q("select data from scripts where id=?", (sid,), one=True)
+    if not r:
+        raise HTTPException(404)
+    d = json.loads(r["data"]); b = await request.json()
+    if not (0 <= idx < len(d["scenes"])):
+        raise HTTPException(400, "Galat scene")
+    if "text" in b:
+        t = " ".join(str(b["text"]).split())
+        if not t:
+            raise HTTPException(400, "Line khali nahi ho sakti")
+        _replace_scene_words(d, idx, t)
+    if "prompt" in b and d["scenes"][idx].get("kind", "image") != "info":
+        d["scenes"][idx]["prompt"] = str(b["prompt"]).strip()
+    _validate(d)
+    db.ex("update scripts set data=? where id=?", (json.dumps(d, ensure_ascii=False), sid))
+    return {"ok": True, "voice_text": d["voice_text"]}
+
+
+@app.get("/api/scripts/{sid}/imgs")
+def list_imgs(sid: int, _=Depends(user)):
+    idir = os.path.join(UP, str(sid), "imgs")
+    out = {}
+    if os.path.isdir(idir):
+        for f in os.listdir(idir):
+            m = re.match(r"(\d{3})\.", f)
+            if m:
+                out[int(m.group(1))] = int(os.path.getmtime(os.path.join(idir, f)))
+    return out
+
+
+@app.get("/api/scripts/{sid}/img/{n}")
+def get_img(sid: int, n: int, _=Depends(user)):
+    idir = os.path.join(UP, str(sid), "imgs")
+    if os.path.isdir(idir):
+        for f in os.listdir(idir):
+            if f.startswith(f"{n:03d}."):
+                return FileResponse(os.path.join(idir, f), headers={"Cache-Control": "private, max-age=3600"})
+    raise HTTPException(404)
+
+
 @app.post("/api/scripts/{sid}/status")
 async def set_status(sid: int, request: Request, _=Depends(user)):
     st = (await request.json()).get("status")
@@ -320,8 +389,8 @@ async def render(sid: int, kind: str = Form("preview"), images: UploadFile = Fil
         raise HTTPException(404)
     d = os.path.join(UP, str(sid)); os.makedirs(d, exist_ok=True)
     zp = os.path.join(d, "images.zip")
-    if use_uploaded:
-        idir = os.path.join(d, "imgs")
+    idir = os.path.join(d, "imgs")
+    if use_uploaded or (not (images is not None and images.filename) and os.path.isdir(idir) and os.listdir(idir)):
         files = sorted(os.listdir(idir)) if os.path.isdir(idir) else []
         if not files:
             raise HTTPException(400, "Images upload nahi hui, dobara daalo")

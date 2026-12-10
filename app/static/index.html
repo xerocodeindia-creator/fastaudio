@@ -53,6 +53,8 @@ details.step>summary small{display:block;color:var(--mut);font-size:13px;font-we
 .more{position:relative}.menu{position:absolute;right:0;top:110%;background:var(--card2);border:1px solid var(--line);border-radius:10px;min-width:200px;z-index:6;overflow:hidden}
 .menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:10px 14px;cursor:pointer}.menu button:hover{background:var(--card)}
 details.card>summary{cursor:pointer}
+.edit>summary{cursor:pointer}.scn{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.scn .th{flex:none;width:54px;height:96px;border-radius:6px;background:var(--card2);display:grid;place-items:center;overflow:hidden;color:var(--mut)}
+.scn .th img{width:100%;height:100%;object-fit:cover}.scn .tx2{flex:1;min-width:0}.scn .ln{font-size:14px;color:var(--txt,#e8eaed)}.scn input{width:100%}
 </style></head><body>
 <div id="app"></div><div class="toast" id="toast"></div>
 <script>
@@ -158,7 +160,9 @@ async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+i
   <details style="margin-top:8px"><summary class="msg">Apni aawaz ki MP3 hai? (zaroori nahi)</summary><div class="drop" id="dv" style="margin-top:6px">MP3 yahan daalo</div><input type="file" id="vf" accept="audio/*" hidden></details>
   <div class="row" style="margin-top:12px"><button class="btn" id="pv">▶ Preview banao (2-4 min)</button></div>
   <p class="msg" id="rmsg"></p><div class="bar" id="bar" hidden><i id="barI"></i></div>`,st===2||st===3)}
- ${sec(4,'Video dekho aur download karo','Preview theek lage to HD video banao',`<div id="vid"><p class="msg">Pehle step 3 mein preview banao.</p></div>`,st>=3)}
+ ${sec(4,'Video dekho aur download karo','Preview theek lage to HD video banao',`<div id="vid"><p class="msg">Pehle step 3 mein preview banao.</p></div>
+  <details class="edit" id="edBox" style="margin-top:14px"><summary><b>✏️ Kisi scene mein badlav karna hai?</b> <small class="msg">image ya line badlo</small></summary><div id="edList" class="msg">Load ho raha hai...</div></details>
+  <div class="card warnbox" id="edNote" hidden>Badlav save ho gaye. <button class="btn sm" id="edPv">▶ Dobara preview banao</button></div>`,st>=3)}
  ${sec(5,'Instagram par post karo','Caption copy karo, post karke mark karo',`${post.cover_text?`<p class="msg">Cover pe likho: <b>${esc(post.cover_text)}</b></p>`:''}<div class="script">${esc((post.caption||'')+'\n\n'+(post.hashtags||[]).join(' '))}</div>
   <div class="row" style="margin-top:8px"><button class="btn sec sm" id="cpP">Caption copy</button>${post.yt_title?`<button class="btn sec sm" id="cpY">YouTube title copy</button>`:''}<button class="btn sm" id="posted">${s.status==='posted'?'✓ Post ho gaya':'Post kar diya ✓'}</button></div>`,st>=4)}`;
  $('#back').onclick=()=>go('scripts');$('#cpS').onclick=()=>copy(d.voice_text);
@@ -200,6 +204,27 @@ async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+i
   if(j.status==='done'){clearInterval(poll);$('#bar').hidden=true;$('#rmsg').textContent=(j.kind==='final'?'HD video':'Preview')+' ready, neeche step 4 dekho.';showVid(j);
    const s4=M.querySelectorAll('details.step')[3];if(s4){s4.open=true;s4.scrollIntoView({behavior:'smooth'})}}
   if(j.status==='error'){clearInterval(poll);$('#bar').hidden=true;$('#rmsg').className='msg err';$('#rmsg').textContent='Gadbad: '+j.error}};tick();poll=setInterval(tick,2500)}
+ // ---- scene editor ----
+ let edLoaded=false;
+ const edNote=()=>{$('#edNote').hidden=false};
+ const loadEd=async()=>{const L=$('#edList');let have={};try{have=await api(`/api/scripts/${id}/imgs`)}catch{}
+  let k=0;L.innerHTML=`<p class="msg">Image badalni hai to Flow mein us scene ka prompt copy karke nayi image banao, phir "Image badlo" dabao. Line badloge to aawaz bhi nayi banegi.</p>`+d.scenes.map((x,i)=>{const info=(x.kind||'image')==='info';const n=info?0:++k;
+   return `<div class="scn" data-i="${i}" data-n="${n}"><div class="th">${info?'<span>📊</span>':have[n]?`<img src="/api/scripts/${id}/img/${n}?v=${have[n]}" loading="lazy">`:`<span>${n}</span>`}</div>
+   <div class="tx2"><div class="ln">${info?'<b>Bar chart</b> · ':`<b>#${n}</b> · `}<span class="tt">${esc(x.text)}</span></div>
+   <div class="row" style="margin-top:6px">${info?'':`<button class="btn sec sm" data-ri>Image badlo</button><button class="btn sec sm" data-pc>Prompt copy</button>`}<button class="btn sec sm" data-le>Line badlo</button></div>
+   <div class="le" hidden><input value="${esc(x.text)}"><div class="row" style="margin-top:6px"><button class="btn sm" data-ls>Save</button><button class="btn sec sm" data-lc>Cancel</button></div></div></div><input type="file" accept="image/*" hidden></div>`}).join('');
+  L.querySelectorAll('.scn').forEach(el=>{const i=+el.dataset.i,n=+el.dataset.n,x=d.scenes[i],fi=el.querySelector('input[type=file]'),le=el.querySelector('.le');
+   const q=sel=>el.querySelector(sel);
+   if(q('[data-pc]'))q('[data-pc]').onclick=()=>copy(x.prompt||'');
+   if(q('[data-ri]')){q('[data-ri]').onclick=()=>fi.click();fi.onchange=async()=>{const f=fi.files[0];if(!f)return;q('[data-ri]').textContent='Upload...';
+    try{const f2=new FormData();f2.append('n',n);f2.append('file',await shrink(f),String(n).padStart(3,'0')+'.jpg');await api(`/api/scripts/${id}/img`,{method:'POST',body:f2});
+     q('.th').innerHTML=`<img src="${URL.createObjectURL(f)}">`;q('[data-ri]').textContent='✓ Badal gayi';edNote()}catch(e){q('[data-ri]').textContent='Image badlo';alert(e.message)}}}
+   q('[data-le]').onclick=()=>{le.hidden=false;le.querySelector('input').focus()};q('[data-lc]').onclick=()=>{le.hidden=true};
+   q('[data-ls]').onclick=async()=>{const t=le.querySelector('input').value.trim();if(!t)return;
+    try{const r=await api(`/api/scripts/${id}/scene/${i}`,{method:'POST',body:JSON.stringify({text:t})});x.text=t;d.voice_text=r.voice_text;q('.tt').textContent=t;le.hidden=true;toast('Line badal gayi');edNote();
+     if(vfile)toast('Dhyan do: aapki apni MP3 purani line bolegi')}catch(e){alert(e.message)}}})};
+ $('#edBox').ontoggle=()=>{if($('#edBox').open&&!edLoaded){edLoaded=true;loadEd()}};
+ $('#edPv').onclick=()=>{$('#edNote').hidden=true;start('preview');const s3=M.querySelectorAll('details.step')[2];if(s3){s3.open=true;$('#rmsg').scrollIntoView({behavior:'smooth',block:'center'})}};
  const done=s.jobs.filter(j=>j.status==='done');const lastF=done.find(j=>j.kind==='final'),last=lastF||done[0];if(last)showVid(last);
  const running=s.jobs.find(j=>j.status==='queued'||j.status==='running');if(running)watch(running.id);
  else{const le=s.jobs[0];if(le&&le.status==='error'){$('#rmsg').className='msg err';$('#rmsg').textContent='Pichli baar gadbad: '+le.error}}}
