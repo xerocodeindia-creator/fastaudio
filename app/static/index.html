@@ -207,7 +207,7 @@ async function add(arg){const M=$('#main');
 // ---------- settings ----------
 async function settings(){const M=$('#main');const [s,chs]=await Promise.all([api('/api/settings'),api('/api/channels')]);
  let voices=null,vErr='';if(s.elevenlabs_key_set){try{voices=await api('/api/voices')}catch(e){vErr=e.message}}
- const vsel=c=>{const cur=c.voice_id||'';if(!voices)return `<input name="voice_id" value="${esc(cur)}" placeholder="Pehle upar ElevenLabs key daalo">`;
+ const vsel=c=>{const cur=c.voice_id||'';if(!voices)return `<input name="voice_id" value="${esc(cur)}" placeholder="${s.elevenlabs_key_set?'Voice ID (ElevenLabs → Voices → ID copy)':'Pehle upar ElevenLabs key daalo'}">`;
   const has=voices.some(v=>v.voice_id===cur);const byName=!has&&cur?voices.find(v=>v.name.toLowerCase().includes(cur.toLowerCase().split('–')[0].trim())):null;
   return `<select name="voice_id"><option value="">— Aawaz chuno —</option>${voices.map(v=>`<option value="${v.voice_id}" ${(v.voice_id===cur||(byName&&byName.voice_id===v.voice_id))?'selected':''}>${esc(v.name)}</option>`).join('')}</select>${byName?'<small class="msg">Naam se mil gayi, Save dabao.</small>':''}`};
  const chCard=(c={},isNew)=>`<div class="card ch"><div class="grid2"><div><label>Channel ka naam</label><input name="name" value="${esc(c.name||'')}" placeholder="Jaise: Business Ideas"></div>

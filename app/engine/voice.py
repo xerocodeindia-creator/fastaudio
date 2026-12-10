@@ -21,6 +21,11 @@ def norm(w):
 
 def list_voices(api_key):
     r = requests.get("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": api_key}, timeout=30)
+    if r.status_code == 401 and "missing_permissions" in r.text:
+        raise RuntimeError("Key sahi hai, lekin isme 'Voices: Read' ki permission band hai. ElevenLabs mein nayi key banao jisme "
+                           "Text to Speech, Speech to Text aur Voices (Read) on ho. Tab tak neeche aawaz ki ID khud daal sakte ho.")
+    if r.status_code == 401:
+        raise RuntimeError("ElevenLabs ne key reject kar di. Key dobara copy karke daalo.")
     if r.status_code != 200:
         raise RuntimeError(f"ElevenLabs error {r.status_code}: {r.text[:200]}")
     return [{"voice_id": v["voice_id"], "name": v.get("name", ""), "category": v.get("category", "")}
