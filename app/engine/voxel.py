@@ -152,10 +152,14 @@ def _rotx(p, ang, cy, cz):
 
 def draw(canvas, who="ashu", mood="happy", prop="", t=0.0, cx=540, base_y=1150, scale=38.0, yaw=0.0, ph=0.0, alpha=1.0):
     """Draw one character onto canvas (H,W,3 uint8, modified in place). base_y = screen y of the feet."""
-    boxes = _boxes(who, mood, prop, t, ph)
+    return draw_boxes(canvas, _boxes(who, mood, prop, t, ph), cx, base_y, scale, yaw, alpha)
+
+
+def draw_boxes(canvas, boxes, cx=540, base_y=1150, scale=38.0, yaw=0.0, alpha=1.0, cam_h=13.0, pitch=13):
+    """boxes: (name, x, y, z, w, h, d, colour, rot_x, lean)."""
     faces = []
     cyw, syw = math.cos(yaw), math.sin(yaw)
-    D = 62.0; F = 62.0; cam_h = 13.0; pit = math.radians(13)
+    D = 62.0; F = 62.0; pit = math.radians(pitch)
     cp, sp_ = math.cos(pit), math.sin(pit)
 
     def cam(p):

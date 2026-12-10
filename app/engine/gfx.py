@@ -8,7 +8,7 @@ import numpy as np, cv2
 from PIL import Image, ImageDraw
 from .render import W, H, font, FB, FX, FS, ease, eout
 
-KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map")
+KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map", "impact", "stack")
 BG = (11, 11, 11)
 WHT = (245, 245, 245); GRY = (150, 156, 166); DIM = (70, 72, 78); CARD = (22, 23, 26); PILL = (40, 40, 42)
 COL = {"green": (34, 197, 120), "red": (255, 77, 94), "gold": (255, 194, 75), "grey": (154, 163, 175),
@@ -361,6 +361,139 @@ def k_character(img, d, sp, s, t, cues):
     return np.array(img2)
 
 
+# ---------- impact: 3D hook (camera slam + flash + shake + character + slamming number + raining money) ----------
+_RNG = np.random.RandomState(11)
+_RAIN = [(_RNG.uniform(60, W - 60), _RNG.uniform(-1.0, 0.0), _RNG.uniform(500, 900), _RNG.uniform(24, 44), _RNG.uniform(0, 6.28), _RNG.uniform(4, 9)) for _ in range(22)]
+
+
+def _coin(d, x, y, r, ang, a):
+    sq = abs(math.cos(ang)); rx = max(3, r * sq); th = max(2, r * 0.18)
+    edge = mixc((168, 118, 20), a); face = mixc((255, 200, 60), a); hi = mixc((255, 232, 140), a)
+    d.ellipse((x - rx, y - r + th, x + rx, y + r + th), fill=edge)
+    d.ellipse((x - rx, y - r, x + rx, y + r), fill=face)
+    if sq > 0.55:
+        d.ellipse((x - rx * 0.72, y - r * 0.72, x + rx * 0.72, y + r * 0.72), outline=hi, width=max(2, int(r * 0.08)))
+        d.text((x, y + 1), "₹", font=font(FX, max(10, int(r * 1.05 * sq))), fill=mixc((150, 98, 10), a), anchor="mm")
+
+
+def _note(d, x, y, r, ang, a):
+    w = r * 2.6; h = r * 1.3 * max(0.15, abs(math.cos(ang)))
+    c, sn = math.cos(ang * 0.6), math.sin(ang * 0.6)
+    pts = [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)]
+    P = [(x + px * c - py * sn, y + px * sn + py * c) for px, py in pts]
+    d.polygon(P, fill=mixc((46, 160, 90), a), outline=mixc((20, 90, 50), a))
+    d.ellipse((x - r * 0.35, y - r * 0.35, x + r * 0.35, y + r * 0.35), outline=mixc((200, 240, 210), a), width=3)
+
+
+def k_impact(img, d, sp, s, t, cues):
+    from . import voxel
+    tl = t - s
+    c = col(sp.get("color"), "red")
+    t0 = cues[0] if cues else s + 0.15
+    arr = np.array(img).astype(np.float32)
+    # flash tint
+    fl = max(0.0, 1 - tl / 0.7)
+    if fl > 0:
+        arr = arr * (1 - 0.45 * fl) + np.array(c, np.float32) * 0.45 * fl
+    arr = arr.astype(np.uint8)
+    rain = sp.get("rain", "coins")
+    pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
+    # rain behind
+    if rain in ("coins", "notes"):
+        for i, (x, ph, sp_, r, a0, spin) in enumerate(_RAIN[:11]):
+            y = (ph + tl * sp_ / H * 1.6) * H
+            if -60 < y < H - 300:
+                (_coin if rain == "coins" else _note)(d2, x + 30 * math.sin(tl * 2 + i), y, r * 0.8, a0 + tl * spin, 0.55)
+    arr = np.array(pil)
+    voxel.platform(arr, 540, 1330, rx=210, color=c, a=1.0)
+    voxel.draw(arr, sp.get("who", "ashu"), sp.get("mood", "shock"), sp.get("prop", ""), t=tl, cx=540, base_y=1325, scale=30,
+               yaw=0.25 * math.sin(tl * 1.3))
+    pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
+    if rain in ("coins", "notes"):
+        for i, (x, ph, sp_, r, a0, spin) in enumerate(_RAIN[11:]):
+            y = (ph + tl * sp_ / H * 1.6) * H
+            if -60 < y < H - 300:
+                (_coin if rain == "coins" else _note)(d2, x + 30 * math.sin(tl * 2 + i), y, r, a0 + tl * spin, 1.0)
+    # slamming number
+    if "value" in sp and t >= t0:
+        q = (t - t0) / 0.28
+        sc = 2.3 - 1.3 * eout(q) if q < 1 else 1 + 0.06 * math.exp(-(q - 1) * 3) * math.sin((q - 1) * 9)
+        dec = int(sp.get("decimals", 0)); v1 = float(sp["value"])
+        if sp.get("count"):
+            v = v1 * eout((t - t0) / 0.9)
+        else:
+            v = v1
+        txt = f"{sp.get('prefix', '')}{fmt_num(v, dec)}{sp.get('suffix', '')}"
+        final = f"{sp.get('prefix', '')}{fmt_num(v1, dec)}{sp.get('suffix', '')}"
+        f0 = fit_font(d2, final, FX, 170, 980, 70)
+        f = font(FX, max(10, int(f0.size * sc)))
+        a = min(1.0, q * 3)
+        m = Image.new("L", (W // 2, H // 2), 0)
+        ImageDraw.Draw(m).text((W / 4, 300), final, font=font(FX, max(10, f0.size // 2)), fill=int(170 * a), anchor="mm")
+        d2.text((W / 2 + 5, 605), txt, font=f, fill=(0, 0, 0), anchor="mm")
+        d2.text((W / 2, 600), txt, font=f, fill=mixc(c, a), anchor="mm")
+        lab = sp.get("label")
+        if lab:
+            p2 = ease((t - t0 - 0.3) / 0.3)
+            d2.text((W / 2, 740), lab, font=fit_font(d2, lab, FB, 54, 900), fill=mixc(WHT, p2), anchor="mm")
+        arr = glow(np.array(pil), m, c, 0.6)
+    else:
+        arr = np.array(pil)
+    # camera slam + shake
+    z = 1.0 + 0.32 * (1 - eout(tl / 0.32))
+    sh = max(0.0, 1 - abs(t - t0 - 0.05) / 0.45) if "value" in sp else max(0.0, 1 - tl / 0.5)
+    dx = 16 * sh * math.sin(tl * 71); dy = 12 * sh * math.cos(tl * 63)
+    M = cv2.getRotationMatrix2D((W / 2, H * 0.5), 0.6 * sh * math.sin(tl * 40), z)
+    M[0, 2] += dx; M[1, 2] += dy
+    return cv2.warpAffine(arr, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=BG)
+
+
+# ---------- stack: 3D cash stacks rising brick by brick ----------
+def k_stack(img, d, sp, s, t, cues):
+    from . import voxel
+    title_pill(d, sp.get("title"), t, s)
+    arr = np.array(img)
+    stacks = sp.get("stacks", [])[:3]
+    n = max(1, len(stacks))
+    vmax = max([float(x.get("value", 0)) for x in stacks] + [1e-6])
+    xs = {1: [0], 2: [-7, 7], 3: [-10.5, 0, 10.5]}[n]
+    boxes = []; tops = []
+    MAXB = 16
+    for i, st in enumerate(stacks):
+        ti = cues[i] if i < len(cues) else s + 0.2 + 0.6 * i
+        nb = max(1, round(MAXB * float(st.get("value", 0)) / vmax))
+        p = eout((t - ti) / 0.9)
+        shown = int(nb * p + 0.0001) if t >= ti else 0
+        cc = col(st.get("color"), "green")
+        dark = tuple(int(v * 0.62) for v in cc)
+        for b in range(shown):
+            yb = b * 1.05
+            jit = 0.25 * math.sin(b * 2.3 + i)
+            boxes.append((f"n{i}_{b}", xs[i] - 4 + jit, yb, -2.2, 8, 0.85, 4.4, cc if b % 2 == 0 else dark, 0.0, 0.0))
+            boxes.append((f"band{i}_{b}", xs[i] - 0.9 + jit, yb, -2.25, 1.8, 0.86, 4.5, (235, 225, 190), 0.0, 0.0))
+        if shown:
+            drop = (1 - eout(((t - ti) * nb / 0.9) % 1)) * 3 if shown < nb else 0
+            tops.append((xs[i], shown * 1.05 + 1.2, st, ti, shown == nb))
+    SC = 32; YAW = 0.22
+    voxel.draw_boxes(arr, boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
+    pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
+    for i, st in enumerate(stacks):
+        lab = str(st.get("label", ""))
+        sx = 540 + xs[i] * SC * math.cos(YAW) * 1.0
+        d2.text((sx, 1335), lab, font=fit_font(d2, lab, FB, 40, 300), fill=WHT, anchor="mm")
+    for (x, h, st, ti, done) in tops:
+        sx = 540 + x * SC * math.cos(YAW); sy = 1250 - (h + 1.6) * SC * 0.95
+        disp = str(st.get("display", fmt_num(float(st.get("value", 0)))))
+        a = ease((t - ti - 0.85) / 0.3)
+        if a > 0:
+            f = fit_font(d2, disp, FX, 52, 320); tw = d2.textlength(disp, font=f)
+            cc = col(st.get("color"), "green")
+            d2.rounded_rectangle((sx - tw / 2 - 20, sy - 36, sx + tw / 2 + 20, sy + 36), 22, fill=mixc(cc, a))
+            d2.text((sx, sy), disp, font=f, fill=mixc(BG, a, cc), anchor="mm")
+    takeaway(d2, sp.get("takeaway"), t, max([c_ for c_ in cues] + [s]) + 1.2, y=1420)
+    return np.array(pil)
+
+
 _MAPS = {}
 
 
@@ -372,7 +505,7 @@ def k_map(img, d, sp, s, t, cues):
     return map3d.frame(sp, s, t, cues, _MAPS[key])
 
 
-DRAW = {"character": k_character, "map": k_map, "headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list}
+DRAW = {"impact": k_impact, "stack": k_stack, "character": k_character, "map": k_map, "headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list}
 
 
 def frame(kind, spec, s, t, cues):
@@ -391,6 +524,8 @@ def cue_words(kind, spec):
         return [(it.get("word") if isinstance(it, dict) else None) for it in spec.get("items", [])[:5]]
     if kind == "character":
         return [spec.get("word"), spec.get("word2")] if spec.get("who2") else [spec.get("word")]
+    if kind == "stack":
+        return [x.get("word") for x in spec.get("stacks", [])[:3]]
     if kind == "map":
         from . import map3d
         return map3d.cue_words(spec)
