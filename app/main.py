@@ -1,3 +1,4 @@
+import re
 import hashlib, hmac, json, os, secrets, time, shutil, datetime
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form, Depends
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
@@ -233,6 +234,11 @@ def _validate(d):
         pipeline.check_script(d)
     except pipeline.JobError as e:
         raise HTTPException(400, str(e))
+    if not any(x.get("kind") == "info" for x in d.get("scenes", [])):
+        raise HTTPException(400, "Kam se kam 1 infographic (kind:'info' bar chart) scene chahiye, jahan numbers compare ho rahe hain")
+    tail = " ".join(re.sub(r"\[[^\]]*\]", " ", d["voice_text"]).lower().split()[-25:])
+    if not re.search(r"comment|likho|follow|save kar|share kar|batao", tail):
+        raise HTTPException(400, "Script ke end mein CTA chahiye (jaise 'comment karo <keyword>' ya 'haan ya na likho')")
 
 
 @app.post("/api/scripts")
