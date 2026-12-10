@@ -46,7 +46,7 @@ async function api(p,o={}){const r=await fetch(p,{credentials:'same-origin',...o
 function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');setTimeout(()=>e.classList.remove('on'),1600)}
 async function copy(t){try{await navigator.clipboard.writeText(t)}catch{const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast('Copy ho gaya')}
 const ST={new:'Naya',images:'Images aa gayi',preview:'Preview bana',video:'Video ready',approved:'Approved',posted:'Posted',archived:'Archive'};
-let view='scripts', chFilter='', poll=null;
+let view=location.hostname.startsWith('reelscript')||location.hash==='#tx'?'tx':'scripts', chFilter='', poll=null;
 
 async function boot(){const m=await api('/api/me');if(!m.setup)return setup();if(!m.logged_in)return login();shell()}
 function setup(){app.innerHTML=`<div class="center card"><h2>Reel Studio</h2><p class="msg">Pehli baar: apna password banao (kam se kam 8 characters).</p>
