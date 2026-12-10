@@ -133,7 +133,7 @@ async function makeZip(items){const d=new Date(),DD=((d.getFullYear()-1980)<<9)|
  return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
 function orderImages(files){const imgs=[...files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name));
  const num=f=>{const m=f.name.match(/\d+/g);return m?+m[m.length-1]:null};
- const allNum=imgs.length&&imgs.every(f=>num(f)!==null)&&new Set(imgs.map(num)).size===imgs.length;
+ const ns=imgs.map(num).sort((a,b)=>a-b);const allNum=imgs.length&&ns.every(x=>x!==null)&&(ns[0]===0||ns[0]===1)&&ns.every((x,i)=>x===ns[0]+i);
  imgs.sort(allNum?(a,b)=>num(a)-num(b):(a,b)=>a.lastModified-b.lastModified||a.name.localeCompare(b.name));return {imgs,byName:allNum}}
 
 // ---------- script detail ----------

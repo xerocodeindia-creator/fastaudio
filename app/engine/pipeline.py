@@ -22,22 +22,33 @@ def check_script(script):
                        f"voice_text: '{' '.join(spoken[max(0, i - 3):i + 4])}' | scenes: '{' '.join(scen[max(0, i - 3):i + 4])}'")
 
 
+def _nat(name):
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", name)]
+
+
 def extract_images(zip_path, dest):
+    """Return image paths in reel order.
+    If the file names are numbered 1..N (or 0..N-1) use that; otherwise use the order they were
+    downloaded/saved (zip time), then natural name order. Names that are not numbered are kept too."""
     os.makedirs(dest, exist_ok=True)
+    items = []
     with zipfile.ZipFile(zip_path) as z:
-        names = [n for n in z.namelist() if n.lower().endswith(IMG_EXT) and not os.path.basename(n).startswith(".") and "__MACOSX" not in n]
-        files = []
-        for n in names:
+        for k, info in enumerate(z.infolist()):
+            n = info.filename
             base = os.path.basename(n)
-            m = re.findall(r"\d+", base)
-            if not m:
+            if info.is_dir() or not n.lower().endswith(IMG_EXT) or base.startswith(".") or "__MACOSX" in n:
                 continue
-            out = os.path.join(dest, base)
-            with z.open(n) as src, open(out, "wb") as dst:
+            out = os.path.join(dest, f"{k:05d}{os.path.splitext(base)[1].lower()}")
+            with z.open(info) as src, open(out, "wb") as dst:
                 shutil.copyfileobj(src, dst)
-            files.append((int(m[-1]), out))
-    files.sort()
-    return files
+            m = re.findall(r"\d+", os.path.splitext(base)[0])
+            items.append({"num": int(m[-1]) if m else None, "time": info.date_time, "name": base, "k": k, "path": out})
+    nums = [it["num"] for it in items]
+    if items and None not in nums and sorted(nums) == list(range(min(nums), min(nums) + len(nums))) and min(nums) in (0, 1):
+        items.sort(key=lambda it: it["num"])
+    else:
+        items.sort(key=lambda it: (it["time"], _nat(it["name"]), it["k"]))
+    return [(i + 1, it["path"]) for i, it in enumerate(items)]
 
 
 def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress=lambda stage, p: None):
@@ -47,12 +58,7 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
     imgs = extract_images(zip_path, os.path.join(job_dir, "img"))
     need = len(image_scenes(script))
     if len(imgs) < need:
-        raise JobError(f"ZIP mein {len(imgs)} images mili, script ko {need} chahiye. Naam 01, 02, 03... rakho.")
-    nums = [n for n, _ in imgs[:need]]
-    if nums != list(range(nums[0], nums[0] + need)):
-        missing = sorted(set(range(1, need + 1)) - set(n for n, _ in imgs))
-        if missing:
-            raise JobError(f"Ye image number nahi mile: {', '.join(map(str, missing[:15]))}")
+        raise JobError(f"Sirf {len(imgs)} images mili, is script ko {need} chahiye. Baaki {need - len(imgs)} images bana ke saari ek saath daalo.")
     imgs = imgs[:need]
 
     rate = float(settings.get("speed", 1.25))
