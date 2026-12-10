@@ -461,6 +461,8 @@ def k_stack(img, d, sp, s, t, cues):
     MAXB = 16
     for i, st in enumerate(stacks):
         ti = cues[i] if i < len(cues) else s + 0.2 + 0.6 * i
+        if i == 0:
+            ti = min(ti, s + 0.25)
         nb = max(1, round(MAXB * float(st.get("value", 0)) / vmax))
         p = eout((t - ti) / 0.9)
         shown = int(nb * p + 0.0001) if t >= ti else 0
@@ -480,7 +482,7 @@ def k_stack(img, d, sp, s, t, cues):
     for i, st in enumerate(stacks):
         lab = str(st.get("label", ""))
         sx = 540 + xs[i] * SC * math.cos(YAW) * 1.0
-        d2.text((sx, 1335), lab, font=fit_font(d2, lab, FB, 40, 300), fill=WHT, anchor="mm")
+        d2.text((sx, 1300), lab, font=fit_font(d2, lab, FB, 40, 300), fill=WHT, anchor="mm")
     for (x, h, st, ti, done) in tops:
         sx = 540 + x * SC * math.cos(YAW); sy = 1250 - (h + 1.6) * SC * 0.95
         disp = str(st.get("display", fmt_num(float(st.get("value", 0)))))
