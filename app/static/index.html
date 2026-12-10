@@ -36,6 +36,23 @@ video{width:100%;max-width:360px;border-radius:12px;background:#000;display:bloc
 .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}.tabs button{background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:5px 12px;color:var(--mut);cursor:pointer}.tabs button.on{color:#04140a;background:var(--acc);border-color:var(--acc)}
 .tx{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:var(--card)}.tx .u{color:var(--mut);font-size:12.5px;word-break:break-all}.tx .script{margin-top:8px}.seg button{background:var(--card2);border:1px solid var(--line);color:var(--mut);padding:3px 10px;cursor:pointer;font-size:12.5px}.seg button:first-child{border-radius:8px 0 0 8px}.seg button:last-child{border-radius:0 8px 8px 0}.seg button.on{color:#04140a;background:var(--acc);border-color:var(--acc)}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--acc);color:#04140a;padding:9px 16px;border-radius:99px;font-weight:700;opacity:0;transition:.2s;pointer-events:none}.toast.on{opacity:1}
+.ic{margin-right:5px}
+@media(max-width:640px){header nav{position:fixed;bottom:0;left:0;right:0;background:#111417;border-top:1px solid var(--line);justify-content:space-around;padding:6px 4px calc(6px + env(safe-area-inset-bottom));z-index:9}
+ nav button{display:flex;flex-direction:column;align-items:center;font-size:12px;padding:4px 10px}nav .ic{margin:0;font-size:19px}main{padding-bottom:90px}}
+.dots{display:inline-flex;gap:5px;margin-top:8px}.dots i{width:22px;height:5px;border-radius:3px;background:var(--line)}.dots i.d{background:var(--acc)}.dots i.c{background:var(--gold)}
+.item{display:block}.item .go{color:var(--acc);font-weight:700;font-size:14px}.dh{margin:18px 0 8px}
+.help h2{margin:0}.howto{margin:10px 0 0;padding-left:20px}.howto li{margin:6px 0}.howto span{display:block;color:var(--mut);font-size:13.5px}
+.warnbox{border-color:#5a4316;background:#1d1910}
+.seg.wide{display:flex;flex-wrap:wrap;margin:6px 0 4px}.seg.wide button{padding:6px 12px;font-size:13.5px}
+details.step{padding:0}details.step>summary{list-style:none;display:flex;gap:12px;align-items:center;padding:14px 16px;cursor:pointer}details.step>summary::-webkit-details-marker{display:none}
+details.step>summary small{display:block;color:var(--mut);font-size:13px;font-weight:400}.sb{padding:0 16px 16px}
+.num{flex:none;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--card2);border:1px solid var(--line);font-weight:800}.num.done{background:var(--acc);color:#04140a;border-color:var(--acc)}
+.batch{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.drop.big{padding:28px 16px;font-size:16px;word-break:normal}.thumbs{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;max-height:320px;overflow:auto}
+.thumbs figure{margin:0;position:relative}.thumbs img{width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:6px;display:block}.thumbs figcaption{position:absolute;left:3px;top:3px;background:rgba(0,0,0,.7);font-size:11px;padding:0 5px;border-radius:4px}
+.more{position:relative}.menu{position:absolute;right:0;top:110%;background:var(--card2);border:1px solid var(--line);border-radius:10px;min-width:200px;z-index:6;overflow:hidden}
+.menu button{display:block;width:100%;text-align:left;background:none;border:0;padding:10px 14px;cursor:pointer}.menu button:hover{background:var(--card)}
+details.card>summary{cursor:pointer}
 </style></head><body>
 <div id="app"></div><div class="toast" id="toast"></div>
 <script>
@@ -61,61 +78,174 @@ function login(){app.innerHTML=`<div class="center card"><h2>Reel Studio</h2><la
  $('#fg').onclick=e=>{e.preventDefault();$('#rs').hidden=false};
  $('#rgo').onclick=async()=>{if($('#n1').value!==$('#n2').value)return $('#e2').textContent='Dono password alag hain';try{await api('/api/reset_password',{method:'POST',body:JSON.stringify({token:$('#tk').value,password:$('#n1').value})});shell()}catch(e){$('#e2').textContent=e.message}};
  const go=async()=>{try{await api('/api/login',{method:'POST',body:JSON.stringify({password:$('#p').value})});shell()}catch(e){$('#e').textContent=e.message}};$('#go').onclick=go;$('#p').onkeydown=e=>e.key==='Enter'&&go()}
-function shell(){app.innerHTML=`<header><b>Reel <span>Studio</span></b><nav><button data-v="scripts">Scripts</button><button data-v="add">+ Script</button><button data-v="tx">Reel → Script</button><button data-v="channels">Channels</button><button data-v="settings">Settings</button></nav></header><main id="main"></main>`;
+
+// ---------- layout ----------
+const NAV=[['scripts','🎬','Scripts'],['tx','🔁','Reel → Script'],['settings','⚙️','Settings']];
+function shell(){app.innerHTML=`<header><b>Reel <span>Studio</span></b><nav>${NAV.map(([v,i,t])=>`<button data-v="${v}"><span class="ic">${i}</span>${t}</button>`).join('')}</nav></header><main id="main"></main>`;
  document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));go(view)}
-function go(v,arg){view=v;clearInterval(poll);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));({scripts,add,channels,settings,detail,tx})[v](arg)}
+function go(v,arg){view=v;clearInterval(poll);const top=v==='detail'?'scripts':v==='add'?'settings':v;document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===top));window.scrollTo(0,0);({scripts,settings,detail,tx,add})[v](arg)}
+const LS={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
 
-async function scripts(){const M=$('#main');const [list,chs]=await Promise.all([api('/api/scripts'+(chFilter?'?channel='+encodeURIComponent(chFilter):'')),api('/api/channels')]);
+// step of a script: 1 images banao, 2 upload, 3 preview dekho, 4 final, 5 post
+const STEP={new:{n:1,next:'Images banao →',lab:'Naya'},images:{n:2,next:'Video banao →',lab:'Images aa gayi'},preview:{n:3,next:'Preview dekho →',lab:'Preview bana'},
+ video:{n:4,next:'Download / Post →',lab:'Video ready'},approved:{n:4,next:'Download / Post →',lab:'Video ready'},posted:{n:5,next:'Dekho',lab:'Post ho gaya'}};
+const dots=n=>`<span class="dots">${[1,2,3,4].map(i=>`<i class="${i<n?'d':i===n?'c':''}"></i>`).join('')}</span>`;
+function dayLabel(d){const t=new Date(Date.now()+5.5*3600e3).toISOString().slice(0,10),y=new Date(Date.now()+5.5*3600e3-864e5).toISOString().slice(0,10);
+ return d===t?'Aaj':d===y?'Kal':new Date(d+'T00:00').toLocaleDateString('hi-IN',{day:'numeric',month:'long'})}
+
+// ---------- scripts (home) ----------
+let stFilter='todo';
+async function scripts(){const M=$('#main');M.innerHTML='<p class="msg">Load ho raha hai...</p>';
+ const [list,chs,set]=await Promise.all([api('/api/scripts'),api('/api/channels'),api('/api/settings')]);
  const live=list.filter(s=>s.status!=='archived');
- M.innerHTML=`<div class="tabs"><button data-c="" class="${chFilter?'':'on'}">Sab</button>${chs.map(c=>`<button data-c="${esc(c.slug)}" class="${chFilter===c.slug?'on':''}">${esc(c.name)}</button>`).join('')}</div>
- ${live.length?'':'<div class="card msg">Abhi koi script nahi. Roz ka task scripts yahan daalega, ya "+ Script" se khud daalo.</div>'}
- <div class="list">${live.map(s=>`<div class="item" data-id="${s.id}"><div><div class="t">${esc(s.title)}</div><div class="m">${esc(s.channel)} · ${esc(s.day)} · ${s.images} images${s.target_seconds?' · ~'+s.target_seconds+'s':''}</div></div><div><span class="pill ${s.status}">${ST[s.status]||s.status}</span></div></div>`).join('')}</div>`;
- M.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{chFilter=b.dataset.c;scripts()});M.querySelectorAll('.item').forEach(i=>i.onclick=()=>go('detail',+i.dataset.id))}
+ if(chFilter&&!chs.some(c=>c.slug===chFilter))chFilter='';
+ const inCh=live.filter(s=>!chFilter||s.channel===chFilter);
+ const F={todo:['Karna baaki',s=>!['video','approved','posted'].includes(s.status)],ready:['Video ready',s=>['video','approved'].includes(s.status)],posted:['Post ho gaye',s=>s.status==='posted'],all:['Sab',s=>true]};
+ const shown=inCh.filter(F[stFilter][1]);
+ const warn=[];if(!set.elevenlabs_key_set)warn.push('ElevenLabs key nahi dali');
+ if(chs.some(c=>c.active&&!/^[A-Za-z0-9]{16,40}$/.test(c.voice_id||'')))warn.push('kisi channel ki aawaz list se nahi chuni');
+ const groups={};shown.forEach(s=>(groups[s.day]=groups[s.day]||[]).push(s));
+ M.innerHTML=`${LS.get('helpHidden',false)?'':`<div class="card help"><div class="row" style="justify-content:space-between"><h2>Kaise kaam karta hai</h2><button class="btn sec sm" id="hideHelp">Samajh gaya</button></div>
+  <ol class="howto"><li><b>Script roz apne aap aati hai</b><span>Har subah nayi scripts yahan aa jaati hain.</span></li><li><b>Images banao</b><span>Script kholo, prompt copy karke Google Flow mein images banao.</span></li><li><b>Images upload karo</b><span>Saari images ek saath daalo. Aawaz aur video website khud banayegi.</span></li><li><b>Video download karo</b><span>Pehle chhota preview, theek lage to HD video.</span></li></ol></div>`}
+ ${warn.length?`<div class="card warnbox"><b>Video banane se pehle:</b> ${warn.join(' aur ')}. <button class="btn sm" id="fixW">Abhi theek karo</button></div>`:''}
+ <div class="tabs">${chs.length>1?`<button data-c="" class="${chFilter?'':'on'}">Sab channel</button>`:''}${chs.map(c=>`<button data-c="${esc(c.slug)}" class="${chFilter===c.slug||chs.length===1?'on':''}">${esc(c.name)} <small>${live.filter(s=>s.channel===c.slug&&!['video','approved','posted'].includes(s.status)).length}</small></button>`).join('')}</div>
+ <div class="seg wide">${Object.entries(F).map(([k,[t,f]])=>`<button data-f="${k}" class="${stFilter===k?'on':''}">${t} (${inCh.filter(f).length})</button>`).join('')}</div>
+ ${shown.length?'':`<div class="card msg">${stFilter==='todo'?'Sab ho gaya! Nayi scripts kal subah aayengi.':'Yahan abhi kuch nahi.'}</div>`}
+ ${Object.entries(groups).map(([d,arr])=>`<h3 class="dh">${esc(dayLabel(d))} · ${arr.length} script</h3><div class="list">${arr.map(s=>{const st=STEP[s.status]||STEP.new;
+  return `<div class="item" data-id="${s.id}"><div class="t">${esc(s.title)}</div><div class="m">${chs.length>1&&!chFilter?esc((chs.find(c=>c.slug===s.channel)||{}).name||s.channel)+' · ':''}${s.images} images${s.target_seconds?' · '+s.target_seconds+' sec':''}</div>
+  <div class="row" style="justify-content:space-between;margin-top:8px">${dots(st.n)}<span class="go">${st.next}</span></div></div>`}).join('')}</div>`).join('')}`;
+ if($('#hideHelp'))$('#hideHelp').onclick=()=>{LS.set('helpHidden',true);scripts()};
+ if($('#fixW'))$('#fixW').onclick=()=>go('settings');
+ M.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{chFilter=b.dataset.c;scripts()});
+ M.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{stFilter=b.dataset.f;scripts()});
+ M.querySelectorAll('.item').forEach(i=>i.onclick=()=>go('detail',+i.dataset.id))}
 
+// ---------- browser zip (store) ----------
+function crcTable(){const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t}const CRC=crcTable();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+async function makeZip(items){const d=new Date(),DD=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate();const enc=new TextEncoder(),parts=[],cen=[];let off=0;
+ for(const it of items){const data=new Uint8Array(await it.blob.arrayBuffer()),name=enc.encode(it.name),crc=crc32(data);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,DD,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,name.length,true);
+  parts.push(new Uint8Array(h.buffer),name,data);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(14,DD,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,name.length,true);c.setUint32(42,off,true);
+  cen.push(new Uint8Array(c.buffer),name);off+=30+name.length+data.length}
+ const cs=cen.reduce((a,b)=>a+b.length,0),e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,items.length,true);e.setUint16(10,items.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/zip'})}
+function orderImages(files){const imgs=[...files].filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|webp)$/i.test(f.name));
+ const num=f=>{const m=f.name.match(/\d+/g);return m?+m[m.length-1]:null};
+ const allNum=imgs.length&&imgs.every(f=>num(f)!==null)&&new Set(imgs.map(num)).size===imgs.length;
+ imgs.sort(allNum?(a,b)=>num(a)-num(b):(a,b)=>a.lastModified-b.lastModified||a.name.localeCompare(b.name));return {imgs,byName:allNum}}
+
+// ---------- script detail ----------
 async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+id);const d=s.data;
- const imgScenes=d.scenes.filter(x=>(x.kind||'image')!=='info');let n=0;
- const rows=d.scenes.map(x=>{if((x.kind||'image')==='info')return `<tr><td class="n">INFO</td><td>${esc(x.text)}</td><td class="p"><span class="pill">Bar chart: ${esc(x.info?.title||'')}</span></td></tr>`;n++;
+ const need=d.scenes.filter(x=>(x.kind||'image')!=='info').length;const post=d.post||{};const st=(STEP[s.status]||STEP.new).n;
+ const cp=LS.get('cp'+id,{});const batches=d.prompt_batches||[];
+ let n=0;const rows=d.scenes.map(x=>{if((x.kind||'image')==='info')return `<tr><td class="n">📊</td><td>${esc(x.text)}</td><td class="p msg">Bar chart website khud banayegi</td></tr>`;n++;
   return `<tr><td class="n">${String(n).padStart(2,'0')}</td><td>${esc(x.text)}</td><td class="p">${esc(x.prompt||'')} <button class="btn sec sm" data-cp="${esc(x.prompt||'')}">Copy</button></td></tr>`}).join('');
- const post=d.post||{};
- M.innerHTML=`<div class="row" style="margin-bottom:10px"><button class="btn sec sm" id="back">← Scripts</button><span class="pill ${s.status}">${ST[s.status]||s.status}</span></div>
- <div class="card"><h2>${esc(s.title)}</h2><div class="msg">${esc(s.channel)} · ${esc(s.day)} · ${imgScenes.length} images${d.target_seconds?' · ~'+d.target_seconds+' sec':''}</div>
- ${d.facts?`<p class="msg">${esc(d.facts)}</p>`:''}</div>
- <div class="card"><div class="row" style="justify-content:space-between"><h3>1 · Script (ElevenLabs text)</h3><button class="btn sec sm" id="cpS">Copy</button></div><div class="script">${esc(d.voice_text)}</div></div>
- <div class="card"><div class="row" style="justify-content:space-between"><h3>2 · Google Flow prompts</h3><a class="btn sec sm" href="/api/scripts/${id}/prompts.txt">Sab download (.txt)</a></div>
- ${d.style_prompt?`<p class="msg"><b>Style:</b> ${esc(d.style_prompt)}</p>`:''}
- ${(d.prompt_batches||[]).map((b,i)=>`<div class="batch"><div class="row" style="justify-content:space-between;margin-top:10px"><b>Prompt ${i+1}</b><button class="btn sm" data-cp="${esc(b)}">Copy prompt ${i+1}</button></div><pre>${esc(b)}</pre></div>`).join('')}
- <details style="margin-top:12px"><summary class="msg">Scene by scene (${imgScenes.length} images)</summary><table><tr><th>#</th><th>Bola jayega</th><th>Image prompt</th></tr>${rows}</table></details>
- <p class="msg">Images ka naam 01, 02, 03... rakho (scene number), sab ek ZIP mein.</p></div>
- <div class="card"><h3>3 · Images ZIP upload + video</h3>
- <div class="grid2"><div><div class="drop" id="dz">ZIP yahan chhodo ya click karo<br><small>${imgScenes.length} images chahiye</small></div><input type="file" id="zf" accept=".zip" hidden></div>
- <div><div class="drop" id="dv">Apni voice MP3 (optional)<br><small>Na do to ElevenLabs se banegi</small></div><input type="file" id="vf" accept="audio/*" hidden></div></div>
- <div class="row" style="margin-top:12px"><button class="btn sec" id="pv">Preview banao (540p, jaldi)</button><button class="btn" id="fn">Final banao (1080p)</button></div>
- <p class="msg" id="rmsg"></p><div class="bar" id="bar" hidden><i id="barI"></i></div><div id="vid" style="margin-top:12px"></div></div>
- ${post.caption||post.yt_title?`<div class="card"><div class="row" style="justify-content:space-between"><h3>4 · Post caption</h3><button class="btn sec sm" id="cpP">Copy</button></div>${post.yt_title?`<p><b>${esc(post.yt_title)}</b></p>`:''}<div class="script">${esc((post.caption||'')+'\n\n'+(post.hashtags||[]).join(' '))}</div></div>`:''}
- <div class="card row"><button class="btn sec sm" id="appr">Approve</button><button class="btn sec sm" id="arch">Archive karo</button><button class="btn sec sm" id="edit">JSON edit</button></div>`;
+ const sec=(k,title,sub,body,open)=>`<details class="step card" ${open?'open':''}><summary><span class="num ${k<st?'done':''}">${k<st?'✓':k}</span><span><b>${title}</b><small>${sub}</small></span></summary><div class="sb">${body}</div></details>`;
+ M.innerHTML=`<div class="row" style="margin-bottom:10px;justify-content:space-between"><button class="btn sec sm" id="back">← Sab scripts</button><div class="more"><button class="btn sec sm" id="moreB">⋯ Aur</button><div class="menu" id="menu" hidden><button id="appr">Approve mark karo</button><button id="edit">Script edit (JSON)</button><button id="arch" class="err">Archive (hatao)</button></div></div></div>
+ <div class="card"><h2>${esc(s.title)}</h2><div class="msg">${need} images${d.target_seconds?' · lagbhag '+d.target_seconds+' sec ki reel':''}</div>${dots(st)}</div>
+ ${sec(1,'Script padh lo','Aawaz website khud banayegi, aapko record nahi karna',`<div class="script">${esc(d.voice_text)}</div><div class="row" style="margin-top:8px"><button class="btn sec sm" id="cpS">Script copy</button></div>${d.facts?`<details><summary class="msg">Facts aur source</summary><p class="msg">${esc(d.facts)}</p></details>`:''}`,false)}
+ ${sec(2,'Google Flow mein images banao',`${batches.length} prompt · ${need} images`,`<p class="msg">Har prompt copy karo → Google Flow mein paste karo → jo images bane unhe download karo. Phir agla prompt. Images usi order mein download karna.</p>
+  ${batches.map((b,i)=>`<div class="batch"><div class="row" style="justify-content:space-between"><b>Prompt ${i+1} <span class="msg">/ ${batches.length}</span></b><button class="btn sm ${cp[i]?'sec':''}" data-b="${i}">${cp[i]?'✓ Copy ho gaya':'Copy karo'}</button></div><details><summary class="msg">Prompt dekho</summary><pre>${esc(b)}</pre></details></div>`).join('')}
+  <details style="margin-top:10px"><summary class="msg">Har image ka alag prompt (agar koi image dobara banani ho)</summary><table><tr><th>#</th><th>Bola jayega</th><th>Prompt</th></tr>${rows}</table></details>
+  <p class="msg"><a href="/api/scripts/${id}/prompts.txt">Saare prompts .txt mein download</a></p>`,st<=2)}
+ ${sec(3,'Images daalo aur video banao','Saari images ek saath select karo',`<div class="drop big" id="dz"><b>📁 Images yahan daalo</b><br><small>Saari ${need} images ek saath select karo (ya ZIP). Naam badalne ki zarurat nahi.</small></div>
+  <input type="file" id="zf" accept="image/*,.zip" multiple hidden><div id="pick"></div>
+  <details style="margin-top:8px"><summary class="msg">Apni aawaz ki MP3 hai? (zaroori nahi)</summary><div class="drop" id="dv" style="margin-top:6px">MP3 yahan daalo</div><input type="file" id="vf" accept="audio/*" hidden></details>
+  <div class="row" style="margin-top:12px"><button class="btn" id="pv">▶ Preview banao (2-4 min)</button></div>
+  <p class="msg" id="rmsg"></p><div class="bar" id="bar" hidden><i id="barI"></i></div>`,st===2||st===3)}
+ ${sec(4,'Video dekho aur download karo','Preview theek lage to HD video banao',`<div id="vid"><p class="msg">Pehle step 3 mein preview banao.</p></div>`,st>=3)}
+ ${sec(5,'Instagram par post karo','Caption copy karo, post karke mark karo',`${post.cover_text?`<p class="msg">Cover pe likho: <b>${esc(post.cover_text)}</b></p>`:''}<div class="script">${esc((post.caption||'')+'\n\n'+(post.hashtags||[]).join(' '))}</div>
+  <div class="row" style="margin-top:8px"><button class="btn sec sm" id="cpP">Caption copy</button>${post.yt_title?`<button class="btn sec sm" id="cpY">YouTube title copy</button>`:''}<button class="btn sm" id="posted">${s.status==='posted'?'✓ Post ho gaya':'Post kar diya ✓'}</button></div>`,st>=4)}`;
  $('#back').onclick=()=>go('scripts');$('#cpS').onclick=()=>copy(d.voice_text);
+ $('#moreB').onclick=e=>{e.stopPropagation();$('#menu').hidden=!$('#menu').hidden};document.addEventListener('click',()=>{const m=$('#menu');if(m)m.hidden=true},{once:true});
  M.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>copy(b.dataset.cp));
- if($('#cpP'))$('#cpP').onclick=()=>copy((post.caption||'')+'\n\n'+(post.hashtags||[]).join(' '));
+ M.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{copy(batches[+b.dataset.b]);cp[b.dataset.b]=1;LS.set('cp'+id,cp);b.textContent='✓ Copy ho gaya';b.classList.add('sec')});
+ $('#cpP').onclick=()=>copy((post.caption||'')+'\n\n'+(post.hashtags||[]).join(' '));if($('#cpY'))$('#cpY').onclick=()=>copy(post.yt_title);
+ $('#posted').onclick=async()=>{await api(`/api/scripts/${id}/status`,{method:'POST',body:JSON.stringify({status:'posted'})});toast('Badhai! Post mark ho gaya');go('scripts')};
  $('#appr').onclick=async()=>{await api(`/api/scripts/${id}/status`,{method:'POST',body:JSON.stringify({status:'approved'})});toast('Approved');detail(id)};
- $('#arch').onclick=async()=>{if(confirm('Archive karna hai?')){await api('/api/scripts/'+id,{method:'DELETE'});go('scripts')}};
+ $('#arch').onclick=async()=>{if(confirm('Is script ko hata dein?')){await api('/api/scripts/'+id,{method:'DELETE'});go('scripts')}};
  $('#edit').onclick=()=>go('add',{id,data:d});
- let zfile=null,vfile=null;const pick=(dz,inp,set,lab)=>{$(dz).onclick=()=>$(inp).click();$(inp).onchange=e=>{const f=e.target.files[0];if(f){set(f);$(dz).classList.add('has');$(dz).innerHTML=`${lab}: <b>${esc(f.name)}</b>`}};
-  $(dz).ondragover=e=>{e.preventDefault()};$(dz).ondrop=e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f){set(f);$(dz).classList.add('has');$(dz).innerHTML=`${lab}: <b>${esc(f.name)}</b>`}}};
- pick('#dz','#zf',f=>zfile=f,'ZIP');pick('#dv','#vf',f=>vfile=f,'Voice');
- const start=async kind=>{const fd=new FormData();fd.append('kind',kind);if(zfile)fd.append('images',zfile);if(vfile)fd.append('voice',vfile);
-  $('#rmsg').className='msg';$('#rmsg').textContent=zfile?'Upload ho raha hai...':'Shuru kar raha hoon...';
-  try{const r=await api(`/api/scripts/${id}/render`,{method:'POST',body:fd});watch(r.job,id)}catch(e){$('#rmsg').className='msg err';$('#rmsg').textContent=e.message}};
- $('#pv').onclick=()=>start('preview');$('#fn').onclick=()=>start('final');
- const lastDone=s.jobs.find(j=>j.status==='done');if(lastDone)showVid(lastDone);
- const running=s.jobs.find(j=>j.status==='queued'||j.status==='running');if(running)watch(running.id,id);
- else{const le=s.jobs[0];if(le&&le.status==='error'){$('#rmsg').className='msg err';$('#rmsg').textContent='Pichla render fail: '+le.error}}}
-const STG={queued:'Line mein hai',images:'Images check',voice:'Aawaz ban rahi hai (ElevenLabs)',prepare:'Taiyaari',sound:'Sound mix',render:'Video render ho raha hai',done:'Ho gaya'};
-function showVid(j){$('#vid').innerHTML=`<video src="/api/jobs/${j.id}/video" controls playsinline preload="metadata"></video><div class="row" style="margin-top:8px"><a class="btn" href="/api/jobs/${j.id}/video?dl=1">Download ${j.kind==='final'?'1080p':'preview'}</a></div>`}
-function watch(jid,sid){clearInterval(poll);$('#bar').hidden=false;const tick=async()=>{let j;try{j=await api('/api/jobs/'+jid)}catch{return}
+ let zfile=null,imgs=null,vfile=null;
+ const showPick=()=>{const P=$('#pick');if(zfile){P.innerHTML=`<p class="msg">ZIP: <b>${esc(zfile.name)}</b></p>`;return}if(!imgs){P.innerHTML='';return}
+  const ok=imgs.imgs.length===need;P.innerHTML=`<p class="${ok?'msg':'msg err'}">${imgs.imgs.length} / ${need} images ${ok?'✓':'— '+(imgs.imgs.length<need?(need-imgs.imgs.length)+' kam hain':'zyada hain, pehli '+need+' lagengi')}</p>
+  <p class="msg">${imgs.byName?'Naam ke number se lagayi hain.':'Download ke order se lagayi hain.'} Neeche check kar lo:</p><div class="thumbs">${imgs.imgs.map((f,i)=>`<figure><img src="${URL.createObjectURL(f)}" loading="lazy"><figcaption>${i+1}</figcaption></figure>`).join('')}</div>`};
+ const take=fl=>{fl=[...fl];const z=fl.find(f=>/\.zip$/i.test(f.name));if(z){zfile=z;imgs=null}else{zfile=null;imgs=orderImages(fl);if(!imgs.imgs.length){imgs=null;toast('Images nahi mili')}}
+  $('#dz').classList.toggle('has',!!(zfile||imgs));showPick()};
+ $('#dz').onclick=()=>$('#zf').click();$('#zf').onchange=e=>take(e.target.files);$('#dz').ondragover=e=>e.preventDefault();$('#dz').ondrop=e=>{e.preventDefault();take(e.dataTransfer.files)};
+ $('#dv').onclick=()=>$('#vf').click();$('#vf').onchange=e=>{vfile=e.target.files[0];if(vfile){$('#dv').classList.add('has');$('#dv').innerHTML='Aawaz: <b>'+esc(vfile.name)+'</b>'}};
+ const start=async kind=>{const fd=new FormData();fd.append('kind',kind);const m=$('#rmsg');m.className='msg';
+  try{if(imgs){if(imgs.imgs.length<need&&!confirm(`Sirf ${imgs.imgs.length} images hain, ${need} chahiye. Phir bhi bhejein?`))return;m.textContent='Images pack ho rahi hain...';
+    const items=imgs.imgs.slice(0,need).map((f,i)=>({blob:f,name:String(i+1).padStart(3,'0')+'.'+((f.name.split('.').pop()||'jpg').toLowerCase())}));fd.append('images',await makeZip(items),'images.zip')}
+   else if(zfile)fd.append('images',zfile);
+   if(vfile)fd.append('voice',vfile);m.textContent=(imgs||zfile)?'Upload ho raha hai...':'Shuru kar raha hoon...';
+   const r=await api(`/api/scripts/${id}/render`,{method:'POST',body:fd});watch(r.job,id)}catch(e){m.className='msg err';m.textContent=e.message.includes('ZIP upload')?'Pehle images daalo (upar wale box mein).':e.message}};
+ $('#pv').onclick=()=>start('preview');
+ const showVid=j=>{$('#vid').innerHTML=`<video src="/api/jobs/${j.id}/video" controls playsinline preload="metadata"></video>
+  ${j.kind==='final'?`<div class="row" style="margin-top:10px"><a class="btn" href="/api/jobs/${j.id}/video?dl=1">⬇ HD video download</a></div><p class="msg">Ab step 5: Instagram par post karo.</p>`
+   :`<p class="msg">Yeh chhota preview hai. Theek hai?</p><div class="row"><button class="btn" id="fn">✓ Theek hai, HD video banao</button><a class="btn sec" href="/api/jobs/${j.id}/video?dl=1">Preview download</a></div><p class="msg">Kuch galat hai? Step 3 mein images badal ke phir preview banao.</p>`}`;
+  if($('#fn'))$('#fn').onclick=()=>{$('#vid').innerHTML='<p class="msg">HD video ban raha hai... (5-10 min)</p>';start('final')}};
+ const STG={queued:'Line mein hai',images:'Images check ho rahi hain',voice:'Aawaz ban rahi hai',prepare:'Taiyaari',sound:'Music mila rahe hain',render:'Video ban raha hai',done:'Ho gaya'};
+ function watch(jid){clearInterval(poll);$('#bar').hidden=false;const tick=async()=>{let j;try{j=await api('/api/jobs/'+jid)}catch{return}
   const pct=j.stage==='render'?Math.round(20+80*j.progress):j.stage==='done'?100:{queued:2,images:5,voice:10,prepare:15,sound:18}[j.stage]||5;$('#barI').style.width=pct+'%';
-  $('#rmsg').className='msg';$('#rmsg').textContent=(j.status==='queued'&&j.queue_ahead?`Line mein ${j.queue_ahead} video aage hain. `:'')+(STG[j.stage]||j.stage)+(j.stage==='render'?` ${pct}%`:'');
-  if(j.status==='done'){clearInterval(poll);$('#bar').hidden=true;$('#rmsg').textContent=(j.kind==='final'?'Final':'Preview')+' ready.';showVid(j)}
-  if(j.status==='error'){clearInterval(poll);$('#bar').hidden=true;$('#rmsg').className='msg err';$('#rmsg').textContent=j.error}};tick();poll=setInterval(tick,2500)}
+  $('#rmsg').className='msg';$('#rmsg').textContent=(j.kind==='final'?'HD video: ':'Preview: ')+(j.status==='queued'&&j.queue_ahead?`line mein ${j.queue_ahead} video aage hain. `:'')+(STG[j.stage]||j.stage)+(j.stage==='render'?` ${pct}%`:'');
+  if(j.status==='done'){clearInterval(poll);$('#bar').hidden=true;$('#rmsg').textContent=(j.kind==='final'?'HD video':'Preview')+' ready, neeche step 4 dekho.';showVid(j);
+   const s4=M.querySelectorAll('details.step')[3];if(s4){s4.open=true;s4.scrollIntoView({behavior:'smooth'})}}
+  if(j.status==='error'){clearInterval(poll);$('#bar').hidden=true;$('#rmsg').className='msg err';$('#rmsg').textContent='Gadbad: '+j.error}};tick();poll=setInterval(tick,2500)}
+ const done=s.jobs.filter(j=>j.status==='done');const lastF=done.find(j=>j.kind==='final'),last=lastF||done[0];if(last)showVid(last);
+ const running=s.jobs.find(j=>j.status==='queued'||j.status==='running');if(running)watch(running.id);
+ else{const le=s.jobs[0];if(le&&le.status==='error'){$('#rmsg').className='msg err';$('#rmsg').textContent='Pichli baar gadbad: '+le.error}}}
+
+// ---------- add / edit JSON (advanced) ----------
+async function add(arg){const M=$('#main');
+ M.innerHTML=`<div class="row" style="margin-bottom:10px"><button class="btn sec sm" id="back">← Wapas</button></div><div class="card"><h2>${arg?'Script edit (JSON)':'Script JSON se daalo'}</h2><p class="msg">Yeh advanced hai. Roz ki scripts apne aap aati hain, iski zarurat kam padegi.</p>
+ <textarea id="js" style="min-height:360px">${arg?esc(JSON.stringify(arg.data,null,2)):''}</textarea><p id="e" class="msg err"></p><button class="btn" id="sv">Save</button></div>`;
+ $('#back').onclick=()=>arg?go('detail',arg.id):go('settings');
+ $('#sv').onclick=async()=>{try{const d=JSON.parse($('#js').value);if(arg){await api('/api/scripts/'+arg.id,{method:'PUT',body:JSON.stringify(d)});go('detail',arg.id)}else{const r=await api('/api/scripts',{method:'POST',body:JSON.stringify(d)});go('detail',r.ids[0])}}catch(e){$('#e').textContent=e.message}}}
+
+// ---------- settings ----------
+async function settings(){const M=$('#main');const [s,chs]=await Promise.all([api('/api/settings'),api('/api/channels')]);
+ let voices=null,vErr='';if(s.elevenlabs_key_set){try{voices=await api('/api/voices')}catch(e){vErr=e.message}}
+ const vsel=c=>{const cur=c.voice_id||'';if(!voices)return `<input name="voice_id" value="${esc(cur)}" placeholder="Pehle upar ElevenLabs key daalo">`;
+  const has=voices.some(v=>v.voice_id===cur);const byName=!has&&cur?voices.find(v=>v.name.toLowerCase().includes(cur.toLowerCase().split('–')[0].trim())):null;
+  return `<select name="voice_id"><option value="">— Aawaz chuno —</option>${voices.map(v=>`<option value="${v.voice_id}" ${(v.voice_id===cur||(byName&&byName.voice_id===v.voice_id))?'selected':''}>${esc(v.name)}</option>`).join('')}</select>${byName?'<small class="msg">Naam se mil gayi, Save dabao.</small>':''}`};
+ const chCard=(c={},isNew)=>`<div class="card ch"><div class="grid2"><div><label>Channel ka naam</label><input name="name" value="${esc(c.name||'')}" placeholder="Jaise: Business Ideas"></div>
+  <div><label>Aawaz (ElevenLabs)</label>${vsel(c)}</div><div><label>Roz kitni scripts</label><input name="per_day" type="number" min="0" max="20" value="${c.per_day??3}"></div>
+  <div><label>Aawaz ki speed</label><select name="speed">${[1,1.1,1.2,1.25,1.3,1.4].map(x=>`<option value="${x}" ${Math.abs((c.speed||1.25)-x)<.01?'selected':''}>${x}x${x===1.25?' (normal reel)':''}</option>`).join('')}</select></div></div>
+  <details><summary class="msg">Channel ke rules (script kaisi likhni hai)</summary><textarea name="rules">${esc(c.rules||'')}</textarea></details>
+  <input type="hidden" name="slug" value="${esc(c.slug||'')}"><input type="hidden" name="bgm" value="${c.bgm===0?0:1}">
+  <div class="row" style="margin-top:10px"><button class="btn sm" data-save>Save</button>${isNew?'':'<button class="btn sec sm" data-del>Delete</button>'}</div></div>`;
+ M.innerHTML=`<h2>Settings</h2>
+ <div class="card"><h3>1 · ElevenLabs key</h3><p class="msg">Isse website aawaz banati hai aur Reel → Script chalta hai.</p>
+  <div class="row">${s.elevenlabs_key_set?`<span class="pill approved">✓ Key lagi hai ${esc(s.elevenlabs_key_hint)}</span>`:'<span class="pill new">Abhi nahi lagi</span>'}</div>
+  <div class="row" style="margin-top:8px"><input id="k" type="password" placeholder="${s.elevenlabs_key_set?'Badalni ho to nayi key':'sk_... yahan paste karo'}" autocomplete="off" style="flex:1"><button class="btn sm" id="sk">Save</button></div>${vErr?`<p class="msg err">${esc(vErr)}</p>`:''}</div>
+ <h3 style="margin-top:22px">2 · Channels</h3><p class="msg">Har channel ki aawaz aur roz kitni scripts chahiye.</p>
+ ${chs.map(c=>chCard(c)).join('')}
+ <details class="card"><summary><b>+ Naya channel banao</b></summary>${chCard({},true)}</details>
+ <details class="card"><summary><b>3 · Reel → Script settings</b></summary>
+  <label>Reels ki bhasha</label><select id="sl">${[['auto','Apne aap pehchane'],['hi','Hindi/Hinglish'],['en','English']].map(([v,t])=>`<option value="${v}" ${v===s.stt_lang?'selected':''}>${t}</option>`).join('')}</select>
+  <label>Instagram cookies ${s.ig_cookies_set?'<span class="pill approved">set hai</span>':''}</label><p class="msg">Sirf tab chahiye jab "Instagram ne login maanga" aaye. Chrome extension "Get cookies.txt LOCALLY" se instagram.com ki cookies export karke yahan paste karo (spare account behtar).</p>
+  <textarea id="igc" style="min-height:80px"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="ssl">Save</button>${s.ig_cookies_set?'<button class="btn sec sm" id="cigc">Cookies hatao</button>':''}</div></details>
+ <details class="card"><summary><b>4 · Advanced</b> <small class="msg">(zarurat ho tabhi)</small></summary>
+  <div class="grid2"><div><label>ElevenLabs model</label><select id="m">${['eleven_v3','eleven_multilingual_v2','eleven_turbo_v2_5'].map(x=>`<option ${x===s.model_id?'selected':''}>${x}</option>`).join('')}</select></div>
+  <div><label>Music ki awaaz (0.10 - 0.40)</label><input id="bv" type="number" step="0.02" min="0" max="1" value="${s.bgm_vol}"></div></div>
+  <div class="row" style="margin-top:10px"><button class="btn sm" id="sadv">Save</button><button class="btn sec sm" id="json">Script JSON se daalo</button></div>
+  <label>Roz ke script task ka token (kisi ko mat dena)</label><div class="row"><input id="tok" value="${esc(s.api_token)}" readonly style="flex:1"><button class="btn sec sm" id="ct">Copy</button><button class="btn sec sm" id="nt">Naya token</button></div></details>
+ <div class="row"><button class="btn sec" id="lo">Logout</button></div>`;
+ const post=b=>api('/api/settings',{method:'POST',body:JSON.stringify(b)});
+ $('#sk').onclick=async()=>{if(!$('#k').value.trim())return toast('Key daalo');await post({elevenlabs_key:$('#k').value});toast('Key save ho gayi');settings()};
+ $('#ssl').onclick=async()=>{try{await post({stt_lang:$('#sl').value,...($('#igc').value.trim()?{ig_cookies:$('#igc').value}:{})});toast('Save ho gaya');settings()}catch(e){alert(e.message)}};
+ if($('#cigc'))$('#cigc').onclick=async()=>{await post({ig_cookies:'',clear_ig_cookies:true});settings()};
+ $('#sadv').onclick=async()=>{await post({model_id:$('#m').value,bgm_vol:+$('#bv').value});toast('Save ho gaya')};
+ $('#json').onclick=()=>go('add');$('#ct').onclick=()=>copy(s.api_token);
+ $('#nt').onclick=async()=>{if(confirm('Naya token banane se purana band ho jayega aur roz wale task bhi ruk jayenge. Pakka?')){await post({new_api_token:true});settings()}};
+ $('#lo').onclick=async()=>{await api('/api/logout',{method:'POST'});boot()};
+ M.querySelectorAll('.ch').forEach(card=>{const val=n=>card.querySelector(`[name=${n}]`).value;
+  card.querySelector('[data-save]').onclick=async()=>{const name=val('name').trim();if(!name)return toast('Naam daalo');
+   const slug=val('slug')||name.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,20)||('ch'+Date.now()%10000);
+   try{await api('/api/channels',{method:'POST',body:JSON.stringify({slug,name,voice_id:val('voice_id'),speed:+val('speed'),per_day:+val('per_day'),bgm:val('bgm')==='1',rules:val('rules')})});toast('Save ho gaya');settings()}catch(e){alert(e.message)}};
+  const del=card.querySelector('[data-del]');if(del)del.onclick=async()=>{if(confirm('Yeh channel delete karna hai?')){await api('/api/channels/'+encodeURIComponent(val('slug')),{method:'DELETE'});settings()}}})}
 
 const TXS={queued:'Line mein hai',download:'Reel download ho rahi hai',audio:'Aawaz nikal rahi hai',stt:'Script likhi ja rahi hai (ElevenLabs)',done:'Ho gaya'};
 let txMode='roman';
@@ -152,42 +282,5 @@ async function tx(){const M=$('#main');
  async function load(){try{rows=await api('/api/transcripts?limit=80')}catch{return}render();clearInterval(poll);if(rows.some(r=>r.status==='queued'||r.status==='running'))poll=setInterval(async()=>{if(view!=='tx')return clearInterval(poll);try{rows=await api('/api/transcripts?limit=80')}catch{return}render();if(!rows.some(r=>r.status==='queued'||r.status==='running'))clearInterval(poll)},3000)}
  load()}
 
-async function add(arg){const M=$('#main');const chs=await api('/api/channels');
- M.innerHTML=`<div class="card"><h2>${arg?'Script edit':'Naya script (JSON)'}</h2><p class="msg">Roz ka Claude task scripts khud daalega. Yahan haath se JSON paste kar sakte ho (format: docs/SCRIPT_FORMAT.md).</p>
- <textarea id="js" style="min-height:360px">${arg?esc(JSON.stringify(arg.data,null,2)):''}</textarea><p id="e" class="msg err"></p><button class="btn" id="sv">Save</button>
- ${chs.length?'':'<p class="msg err">Pehle Channels mein kam se kam ek channel banao.</p>'}</div>`;
- $('#sv').onclick=async()=>{try{const d=JSON.parse($('#js').value);if(arg){await api('/api/scripts/'+arg.id,{method:'PUT',body:JSON.stringify(d)});go('detail',arg.id)}else{const r=await api('/api/scripts',{method:'POST',body:JSON.stringify(d)});go('detail',r.ids[0])}}catch(e){$('#e').textContent=e.message}}}
-
-async function channels(){const M=$('#main');const chs=await api('/api/channels');
- const form=(c={})=>`<div class="card ch"><div class="grid2"><div><label>Slug (chhota naam, badlo mat)</label><input name="slug" value="${esc(c.slug||'')}" ${c.slug?'readonly':''}></div><div><label>Channel ka naam</label><input name="name" value="${esc(c.name||'')}"></div>
- <div><label>ElevenLabs voice ID</label><input name="voice_id" value="${esc(c.voice_id||'')}"></div><div><label>Voice speed</label><input name="speed" type="number" step="0.05" min="1" max="1.6" value="${c.speed||1.25}"></div>
- <div><label>Roz kitni scripts</label><input name="per_day" type="number" min="0" max="20" value="${c.per_day??3}"></div><div><label>BGM (Crime is Everywhere)</label><select name="bgm"><option value="1" ${c.bgm!==0?'selected':''}>On</option><option value="0" ${c.bgm===0?'selected':''}>Off</option></select></div></div>
- <label>Channel ke rules (niche, bhasha, style, kya nahi karna). Roz ka script task inhe padhega.</label><textarea name="rules">${esc(c.rules||'')}</textarea>
- <div class="row" style="margin-top:10px"><button class="btn sm" data-save>Save</button>${c.slug?'<button class="btn sec sm" data-del>Delete</button>':''}</div></div>`;
- M.innerHTML=`<h2>Channels</h2>${chs.map(form).join('')}<h3 style="margin-top:20px">Naya channel</h3>${form()}`;
- M.querySelectorAll('.ch').forEach(card=>{const val=n=>card.querySelector(`[name=${n}]`).value;
-  card.querySelector('[data-save]').onclick=async()=>{try{await api('/api/channels',{method:'POST',body:JSON.stringify({slug:val('slug'),name:val('name'),voice_id:val('voice_id'),speed:+val('speed'),per_day:+val('per_day'),bgm:val('bgm')==='1',rules:val('rules')})});toast('Save ho gaya');channels()}catch(e){alert(e.message)}};
-  const del=card.querySelector('[data-del]');if(del)del.onclick=async()=>{if(confirm('Channel delete karna hai?')){await api('/api/channels/'+encodeURIComponent(val('slug')),{method:'DELETE'});channels()}}})}
-
-async function settings(){const M=$('#main');const s=await api('/api/settings');
- M.innerHTML=`<div class="card"><h2>Settings</h2>
- <label>ElevenLabs API key ${s.elevenlabs_key_set?`<span class="pill approved">set hai ${esc(s.elevenlabs_key_hint)}</span>`:'<span class="pill new">abhi nahi</span>'}</label><input id="k" type="password" placeholder="${s.elevenlabs_key_set?'Badalna ho to nayi key daalo':'sk_...'}" autocomplete="off">
- <div class="grid2"><div><label>ElevenLabs model</label><select id="m">${['eleven_v3','eleven_multilingual_v2','eleven_turbo_v2_5'].map(x=>`<option ${x===s.model_id?'selected':''}>${x}</option>`).join('')}</select></div>
- <div><label>Default voice ID (jab channel mein na ho)</label><input id="dv" value="${esc(s.default_voice_id)}"></div>
- <div><label>BGM volume (0.10 - 0.40)</label><input id="bv" type="number" step="0.02" min="0" max="1" value="${s.bgm_vol}"></div></div>
- <div><label>Reel → Script ki bhasha</label><select id="sl">${[['auto','Apne aap pehchane'],['hi','Hindi/Hinglish'],['en','English']].map(([v,t])=>`<option value="${v}" ${v===s.stt_lang?'selected':''}>${t}</option>`).join('')}</select></div>
- <div class="row" style="margin-top:12px"><button class="btn" id="sv">Save</button></div></div>
- <div class="card"><h3>Instagram cookies (Reel → Script ke liye) ${s.ig_cookies_set?'<span class="pill approved">set hai</span>':'<span class="pill">nahi</span>'}</h3>
- <p class="msg">Zarurat tabhi hai jab link dene par "Instagram ne login maanga" aaye. Chrome mein Instagram login karo (koi spare account behtar), extension "Get cookies.txt LOCALLY" se instagram.com ki cookies.txt export karo aur poora text yahan paste karo. Yeh aapka login hai, kisi ko mat dena.</p>
- <textarea id="igc" placeholder="# Netscape HTTP Cookie File ..." style="min-height:90px"></textarea>
- <div class="row" style="margin-top:8px"><button class="btn sec sm" id="sigc">Cookies save karo</button>${s.ig_cookies_set?'<button class="btn sec sm" id="cigc">Hatao</button>':''}</div></div>
- <div class="card"><h3>Roz ke script task ka token</h3><p class="msg">Yeh token Claude ke scheduled task ko scripts daalne deta hai. Kisi aur ko mat dena.</p>
- <div class="row"><input id="tok" value="${esc(s.api_token)}" readonly style="flex:1"><button class="btn sec sm" id="ct">Copy</button><button class="btn sec sm" id="nt">Naya token</button></div></div>
- <div class="card row"><button class="btn sec" id="lo">Logout</button></div>`;
- $('#sv').onclick=async()=>{await api('/api/settings',{method:'POST',body:JSON.stringify({elevenlabs_key:$('#k').value,model_id:$('#m').value,default_voice_id:$('#dv').value,bgm_vol:+$('#bv').value,stt_lang:$('#sl').value})});toast('Save ho gaya');settings()};
- $('#sigc').onclick=async()=>{try{await api('/api/settings',{method:'POST',body:JSON.stringify({ig_cookies:$('#igc').value})});toast('Save ho gaya');settings()}catch(e){alert(e.message)}};
- if($('#cigc'))$('#cigc').onclick=async()=>{await api('/api/settings',{method:'POST',body:JSON.stringify({ig_cookies:'',clear_ig_cookies:true})});settings()};
- $('#ct').onclick=()=>copy(s.api_token);$('#nt').onclick=async()=>{if(confirm('Naya token banane se purana band ho jayega. Roz wale task ko bhi naya token dena padega.')){await api('/api/settings',{method:'POST',body:JSON.stringify({new_api_token:true})});settings()}};
- $('#lo').onclick=async()=>{await api('/api/logout',{method:'POST'});boot()}}
 boot();
 </script></body></html>

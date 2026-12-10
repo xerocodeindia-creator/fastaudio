@@ -153,6 +153,18 @@ async def save_settings(request: Request, _=Depends(user)):
     return {"ok": True}
 
 
+@app.get("/api/voices")
+def voices(_=Depends(user)):
+    from .engine import voice as V
+    k = db.get_setting("elevenlabs_key")
+    if not k:
+        raise HTTPException(400, "Pehle ElevenLabs key daalo")
+    try:
+        return V.list_voices(k)
+    except Exception as e:
+        raise HTTPException(400, str(e)[:200])
+
+
 @app.get("/api/channels")
 def channels(_=Depends(user_or_api)):
     return [dict(r) for r in db.q("select * from channels order by name")]

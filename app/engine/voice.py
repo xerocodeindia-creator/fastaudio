@@ -19,6 +19,26 @@ def norm(w):
     return re.sub(r"[^a-z0-9]", "", w.lower())
 
 
+def list_voices(api_key):
+    r = requests.get("https://api.elevenlabs.io/v1/voices", headers={"xi-api-key": api_key}, timeout=30)
+    if r.status_code != 200:
+        raise RuntimeError(f"ElevenLabs error {r.status_code}: {r.text[:200]}")
+    return [{"voice_id": v["voice_id"], "name": v.get("name", ""), "category": v.get("category", "")}
+            for v in r.json().get("voices", [])]
+
+
+def resolve_voice(api_key, v):
+    """Accept a voice ID or a voice name; return the ID."""
+    v = (v or "").strip()
+    if re.fullmatch(r"[A-Za-z0-9]{16,40}", v):
+        return v
+    want = norm(v)
+    for x in list_voices(api_key):
+        if norm(x["name"]) == want or (want and want in norm(x["name"])):
+            return x["voice_id"]
+    raise RuntimeError(f"ElevenLabs mein '{v}' naam ki aawaz nahi mili. Settings mein channel ki aawaz list se chuno.")
+
+
 def tts_with_timestamps(api_key, voice_id, text, model_id="eleven_v3", stability=0.5, similarity=0.75):
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps?output_format=mp3_44100_192"
     body = {"text": text, "model_id": model_id,
