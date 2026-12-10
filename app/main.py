@@ -1,7 +1,7 @@
 import hashlib, hmac, json, os, secrets, time, shutil, datetime
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form, Depends
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
-from . import db, worker
+from . import db, worker, transcribe
 from .engine import pipeline
 
 app = FastAPI(title="Reel Studio")
@@ -104,7 +104,8 @@ def get_settings(_=Depends(user)):
     k = db.get_setting("elevenlabs_key") or ""
     return {"elevenlabs_key_set": bool(k), "elevenlabs_key_hint": ("..." + k[-4:]) if k else "",
             "model_id": db.get_setting("model_id", "eleven_v3"), "default_voice_id": db.get_setting("default_voice_id", ""),
-            "bgm_vol": float(db.get_setting("bgm_vol", "0.22")), "api_token": db.get_setting("api_token", "")}
+            "bgm_vol": float(db.get_setting("bgm_vol", "0.22")), "api_token": db.get_setting("api_token", ""),
+            "ig_cookies_set": bool(db.get_setting("ig_cookies", "")), "stt_lang": db.get_setting("stt_lang", "auto")}
 
 
 @app.post("/api/settings")
@@ -117,6 +118,13 @@ async def save_settings(request: Request, _=Depends(user)):
             db.set_setting(k, str(b[k]).strip())
     if "bgm_vol" in b:
         db.set_setting("bgm_vol", str(max(0.0, min(1.0, float(b["bgm_vol"])))))
+    if "ig_cookies" in b and (b["ig_cookies"] or b.get("clear_ig_cookies")):
+        c = str(b["ig_cookies"] or "").strip()
+        if c and "instagram.com" not in c:
+            raise HTTPException(400, "Yeh Instagram ki cookies.txt nahi lag rahi")
+        db.set_setting("ig_cookies", c)
+    if b.get("stt_lang") in ("auto", "hi", "en"):
+        db.set_setting("stt_lang", b["stt_lang"])
     if b.get("new_api_token"):
         db.set_setting("api_token", secrets.token_urlsafe(32))
     return {"ok": True}
@@ -286,6 +294,74 @@ def video(jid: int, dl: int = 0, _=Depends(user)):
                         filename=f"{name}_{os.path.basename(r['video'])}" if dl else None)
 
 
+# ---------- reel -> script ----------
+TX_COLS = "id,url,src,status,stage,error,text,roman,lang,caption,author,duration,created,finished"
+
+
+def _tx(r):
+    d = dict(r)
+    if d["src"] == "file":
+        d["url"] = ""
+    return d
+
+
+@app.post("/api/transcripts")
+async def tx_add(request: Request, _=Depends(user_or_api)):
+    b = await request.json()
+    urls = transcribe.find_urls(b.get("text", "") if isinstance(b.get("text"), str) else "\n".join(b.get("urls") or []))
+    if not urls:
+        raise HTTPException(400, "Koi Instagram link nahi mila")
+    if len(urls) > 50:
+        raise HTTPException(400, "Ek baar mein 50 links tak")
+    return {"ok": True, "ids": transcribe.add_urls(urls)}
+
+
+@app.post("/api/transcripts/upload")
+async def tx_upload(files: list[UploadFile] = File(...), _=Depends(user)):
+    ids = []
+    d = os.path.join(UP, "tx"); os.makedirs(d, exist_ok=True)
+    for f in files[:30]:
+        if not f.filename:
+            continue
+        ext = os.path.splitext(f.filename)[1][:8] or ".mp4"
+        p = os.path.join(d, secrets.token_hex(8) + ext)
+        await _save(f, p, 300)
+        ids.append(transcribe.add_file(p, f.filename))
+    if not ids:
+        raise HTTPException(400, "Koi file nahi mili")
+    return {"ok": True, "ids": ids}
+
+
+@app.get("/api/transcripts")
+def tx_list(ids: str = "", limit: int = 60, _=Depends(user_or_api)):
+    if ids:
+        il = [int(x) for x in ids.split(",") if x.strip().isdigit()][:100]
+        if not il:
+            return []
+        rows = db.q(f"select {TX_COLS} from transcripts where id in ({','.join('?'*len(il))}) order by id", il)
+    else:
+        rows = db.q(f"select {TX_COLS} from transcripts order by id desc limit ?", (max(1, min(limit, 300)),))
+    ahead = db.q("select count(*) c from transcripts where status in ('queued','running')", one=True)["c"]
+    return [dict(_tx(r), pending=ahead) for r in rows]
+
+
+@app.post("/api/transcripts/{tid}/retry")
+def tx_retry(tid: int, _=Depends(user)):
+    r = db.q("select src,status from transcripts where id=?", (tid,), one=True)
+    if not r or r["src"] != "url" or r["status"] != "error":
+        raise HTTPException(400, "Sirf fail hua link dobara chal sakta hai")
+    db.ex("update transcripts set status='queued', stage='queued', error=null where id=?", (tid,))
+    transcribe.Q.put(tid)
+    return {"ok": True}
+
+
+@app.delete("/api/transcripts/{tid}")
+def tx_del(tid: int, _=Depends(user)):
+    db.ex("delete from transcripts where id=? and status in ('done','error')", (tid,))
+    return {"ok": True}
+
+
 @app.on_event("startup")
 def _start():
     worker.start()
+    transcribe.start()
