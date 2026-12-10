@@ -30,7 +30,17 @@ def shimmer():
     return s * np.minimum(1, t / 0.01) * 0.35
 
 
-def make_sfx(path, dur, info_events):
+def whoosh(seed=0):
+    n = int(SR * 0.32); t = np.arange(n) / SR
+    noise = np.random.RandomState(seed).randn(n)
+    env = np.sin(np.pi * np.clip(t / 0.32, 0, 1)) ** 2
+    # sweep: crude band-pass by mixing differently smoothed noise
+    k1 = np.convolve(noise, np.ones(6) / 6, "same"); k2 = np.convolve(noise, np.ones(40) / 40, "same")
+    mixw = np.linspace(0, 1, n)
+    return (k1 * mixw + k2 * (1 - mixw) * 3) * env * 0.5
+
+
+def make_sfx(path, dur, info_events, whooshes=()):
     """info_events: list of (bar_times, takeaway_time or None)."""
     out = np.zeros(int(SR * (dur + 1)))
 
@@ -48,6 +58,11 @@ def make_sfx(path, dur, info_events):
                     add(tick(), t + 0.1 + k * 0.12, 0.07)
         if tk is not None:
             add(thump(), tk, 0.38); add(shimmer(), tk, 0.4)
+    last = -9
+    for i, t in enumerate(sorted(whooshes)):
+        if t - last < 0.6:
+            continue
+        add(whoosh(i), t - 0.16, 0.16); last = t
     out = np.clip(out, -1, 1)
     with wave.open(path, "wb") as f:
         f.setnchannels(1); f.setsampwidth(2); f.setframerate(SR); f.writeframes((out * 32767).astype(np.int16).tobytes())

@@ -73,7 +73,7 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
             raise JobError("ElevenLabs key ya voice ID set nahi hai (Settings mein daalo), ya apni voice MP3 upload karo.")
         try:
             audio, al = voice.tts_with_timestamps(settings["elevenlabs_key"], voice.resolve_voice(settings["elevenlabs_key"], settings["voice_id"]),
-                                                  script["voice_text"], settings.get("model_id", "eleven_v3"))
+                                                  script["voice_text"], settings.get("model_id", "eleven_v4"))
         except RuntimeError as e:
             raise JobError(str(e))
         open(orig, "wb").write(audio)
@@ -134,6 +134,12 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
         shots.append(sh)
     for i, sh in enumerate(shots):
         sh["end"] = shots[i + 1]["start"] if i + 1 < len(shots) else dur
+    whooshes = []
+    for i, sh in enumerate(shots):
+        if sh["kind"] in ("info", "gfx"):
+            whooshes += render.beats(sh["start"], sh["end"])
+            if i > 0:
+                whooshes.append(sh["start"])
 
     punch = []
     pw = [voice.norm(p) for p in script.get("punch_words", []) if voice.norm(p)]
@@ -149,7 +155,7 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
 
     progress("sound", 0)
     sfx = os.path.join(job_dir, "sfx.wav"); mixw = os.path.join(job_dir, "mix.wav")
-    sound.make_sfx(sfx, dur, info_events)
+    sound.make_sfx(sfx, dur, info_events, whooshes)
     sound.mix(fast, sfx, settings.get("bgm_path"), mixw, dur, float(settings.get("bgm_vol", 0.22)))
 
     out = os.path.join(job_dir, "preview.mp4" if scale < 1 else "final.mp4")

@@ -44,7 +44,7 @@ def resolve_voice(api_key, v):
     raise RuntimeError(f"ElevenLabs mein '{v}' naam ki aawaz nahi mili. Settings mein channel ki aawaz list se chuno.")
 
 
-def tts_with_timestamps(api_key, voice_id, text, model_id="eleven_v3", stability=0.5, similarity=0.75):
+def tts_with_timestamps(api_key, voice_id, text, model_id="eleven_v4", stability=0.5, similarity=0.75):
     url = f"https://api.elevenlabs.io/v1/text-to-speech/{voice_id}/with-timestamps?output_format=mp3_44100_128"
     body = {"text": text, "model_id": model_id,
             "voice_settings": {"stability": stability, "similarity_boost": similarity}}

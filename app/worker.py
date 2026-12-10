@@ -19,7 +19,7 @@ def _run(job_id):
     ch = db.q("select * from channels where slug=?", (s["channel"],), one=True)
     settings = {
         "elevenlabs_key": db.get_setting("elevenlabs_key"),
-        "model_id": db.get_setting("model_id", "eleven_v3"),
+        "model_id": db.get_setting("model_id", "eleven_v4"),
         "voice_id": (ch["voice_id"] if ch and ch["voice_id"] else db.get_setting("default_voice_id")),
         "speed": (ch["speed"] if ch else 1.25),
         "bgm_path": BGM if (not ch or ch["bgm"]) and os.path.exists(BGM) else None,
@@ -53,6 +53,10 @@ def loop():
 
 
 def start():
+    if db.get_setting("model_v4_migrated", "") != "1":
+        if db.get_setting("model_id", "") in ("", "eleven_v3"):
+            db.set_setting("model_id", "eleven_v4")
+        db.set_setting("model_v4_migrated", "1")
     for r in db.q("select id from jobs where status in ('queued','running') order by id"):
         db.ex("update jobs set status='queued' where id=?", (r["id"],)); Q.put(r["id"])
     threading.Thread(target=loop, daemon=True).start()

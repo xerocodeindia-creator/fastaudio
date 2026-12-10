@@ -260,7 +260,7 @@ async function settings(){const M=$('#main');const [s,chs]=await Promise.all([ap
   <label>Instagram cookies ${s.ig_cookies_set?'<span class="pill approved">set hai</span>':''}</label><p class="msg">Sirf tab chahiye jab "Instagram ne login maanga" aaye. Chrome extension "Get cookies.txt LOCALLY" se instagram.com ki cookies export karke yahan paste karo (spare account behtar).</p>
   <textarea id="igc" style="min-height:80px"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="ssl">Save</button>${s.ig_cookies_set?'<button class="btn sec sm" id="cigc">Cookies hatao</button>':''}</div></details>
  <details class="card"><summary><b>4 · Advanced</b> <small class="msg">(zarurat ho tabhi)</small></summary>
-  <div class="grid2"><div><label>ElevenLabs model</label><select id="m">${['eleven_v3','eleven_multilingual_v2','eleven_turbo_v2_5'].map(x=>`<option ${x===s.model_id?'selected':''}>${x}</option>`).join('')}</select></div>
+  <div class="grid2"><div><label>ElevenLabs model</label><select id="m">${['eleven_v4','eleven_v3','eleven_multilingual_v2','eleven_flash_v2_5'].map(x=>`<option ${x===s.model_id?'selected':''}>${x}</option>`).join('')}</select></div>
   <div><label>Music ki awaaz (0.10 - 0.40)</label><input id="bv" type="number" step="0.02" min="0" max="1" value="${s.bgm_vol}"></div></div>
   <div class="row" style="margin-top:10px"><button class="btn sm" id="sadv">Save</button><button class="btn sec sm" id="json">Script JSON se daalo</button></div>
   <label>Roz ke script task ka token (kisi ko mat dena)</label><div class="row"><input id="tok" value="${esc(s.api_token)}" readonly style="flex:1"><button class="btn sec sm" id="ct">Copy</button><button class="btn sec sm" id="nt">Naya token</button></div></details>

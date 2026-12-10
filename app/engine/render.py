@@ -139,6 +139,36 @@ def info_frame(info, s, t, bar_times):
     return np.array(img)
 
 
+BEAT = 2.0
+_BZ = [1.0, 1.10, 1.03, 1.13, 1.05, 1.09, 1.01, 1.12]
+_BX = [0, -38, 34, 0, 42, -30, 18, -20]
+_BY = [0, 26, -22, 34, -8, 18, -26, 10]
+
+
+def beats(s, e):
+    """Camera beat times inside a graphic scene (every BEAT seconds, not too close to the cut)."""
+    out, k = [], 1
+    while s + k * BEAT < e - 0.45:
+        out.append(s + k * BEAT); k += 1
+    return out
+
+
+def beat_cam(t, s, e, seed=0):
+    """Graphic scenes never sit still: every 2 s the camera snaps to a new framing (zoom + shift), plus a slow drift."""
+    k = int(max(0.0, t - s) // BEAT)
+    o = (seed // 7919) % 3
+    def val(i):
+        j = (i + o) % len(_BZ)
+        return _BZ[j] if i else 1.0, _BX[j] if i else 0, _BY[j] if i else 0
+    z1, x1, y1 = val(k)
+    if k > 0:
+        z0, x0, y0 = val(k - 1)
+        a = eio((t - (s + k * BEAT)) / 0.28)
+        z1, x1, y1 = z0 + (z1 - z0) * a, x0 + (x1 - x0) * a, y0 + (y1 - y0) * a
+    drift = 1 + 0.018 * ((t - s) % BEAT) / BEAT
+    return z1 * drift, x1, y1
+
+
 CF_SIZE = 44
 
 
@@ -199,16 +229,18 @@ def render(shots, words, caps, punch_times, mix_wav, out_path, dur, scale=1.0, c
         return v
 
     def shot_frame(sh, t):
-        if sh["kind"] == "info":
-            return info_frame(sh["info"], sh["start"], t, sh["bar_times"])
-        if sh["kind"] == "gfx":
-            from . import gfx
-            f = gfx.frame(sh["gkind"], sh["spec"], sh["start"], t, sh["cues"])
-            p = eout((t - sh["start"]) / max(sh["end"] - sh["start"], 0.01))
-            z = (1.0 + 0.025 * p) * (1 + 0.03 * punch(t))
-            if abs(z - 1) > 0.002:
-                M = cv2.getRotationMatrix2D((W / 2, H * 0.46), 0, z)
-                f = cv2.warpAffine(np.ascontiguousarray(f), M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        if sh["kind"] in ("info", "gfx"):
+            if sh["kind"] == "info":
+                f = info_frame(sh["info"], sh["start"], t, sh["bar_times"])
+            else:
+                from . import gfx
+                f = gfx.frame(sh["gkind"], sh["spec"], sh["start"], t, sh["cues"])
+            z, dx, dy = beat_cam(t, sh["start"], sh["end"], sh["seed"])
+            z *= (1 + 0.035 * punch(t))
+            if abs(z - 1) > 0.002 or dx or dy:
+                M = cv2.getRotationMatrix2D((W / 2, H * 0.47), 0, z)
+                M[0, 2] += dx; M[1, 2] += dy
+                f = cv2.warpAffine(np.ascontiguousarray(f), M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(11, 11, 11))
             return f
         s, e = sh["start"], sh["end"]; z0, z1, x0, y0, x1, y1 = sh["mov"]
         p = eout((t - s) / max(e - s, 0.01)); im = sh["img"]; h, w = im.shape[:2]

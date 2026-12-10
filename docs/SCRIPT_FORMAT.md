@@ -43,7 +43,7 @@ Rules
 
 ## Infographic-only reels (channels whose rules say "MODE: INFOGRAPHIC", e.g. `finance`)
 No images at all: every scene is a graphic the website draws on a black background (Poppins, animated). Do NOT write `prompt`, `prompt_batches` or image scenes for these channels (`prompt_batches` = []).
-Use a new scene about every 2-4 seconds of final video (a 30-40 s reel = 9-14 scenes; a scene can hold one or two short sentences). Mix the kinds so the reel keeps changing; never two of the same kind in a row if avoidable. First scene = `headline` hook. Last scene = `headline` with the CTA.
+STRICT: a new scene every 2-3 seconds of final video (a 30-40 s reel = 14-18 scenes). A graphic scene holds at most 10 spoken words (8 is better); the website rejects longer ones. Inside a scene the camera also re-frames every 2 s automatically. Mix the kinds so the reel keeps changing; never two of the same kind in a row if avoidable. First scene = the hook (`headline`, `character` or `map`). Hook rules are in the channel rules; never use the banned hook lines listed there. Last scene = `headline` with the CTA.
 
 Each scene: `{"text": "<spoken words of this scene>", "kind": "<kind>", "gfx": {...}}` (bar chart keeps using `"kind":"info","info":{...}` as above). On-screen text: short, numbers in digits, ₹ sign, no long sentences.
 - `headline`: `{"text": "₹10,000 har mahina 10 saal tak", "highlight": "10 saal", "color": "gold", "sub": "optional small grey line", "title": "optional pill"}` — big bold words pop in, highlighted words coloured + underlined. Captions are hidden on headline scenes (the screen already says it), so keep its on-screen text close to what is spoken.

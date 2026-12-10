@@ -127,7 +127,7 @@ def logout():
 def get_settings(_=Depends(user)):
     k = db.get_setting("elevenlabs_key") or ""
     return {"elevenlabs_key_set": bool(k), "elevenlabs_key_hint": ("..." + k[-4:]) if k else "",
-            "model_id": db.get_setting("model_id", "eleven_v3"), "default_voice_id": db.get_setting("default_voice_id", ""),
+            "model_id": db.get_setting("model_id", "eleven_v4"), "default_voice_id": db.get_setting("default_voice_id", ""),
             "bgm_vol": float(db.get_setting("bgm_vol", "0.22")), "api_token": db.get_setting("api_token", ""),
             "ig_cookies_set": bool(db.get_setting("ig_cookies", "")), "stt_lang": db.get_setting("stt_lang", "auto")}
 
@@ -240,6 +240,9 @@ def _validate(d):
     from .engine import gfx
     ok_kinds = ("image", "info") + gfx.KINDS
     for i, x in enumerate(d.get("scenes", [])):
+        nw = len([w for w in re.sub(r"\[[^\]]*\]", " ", x.get("text", "")).split() if re.search(r"\w", w)])
+        if x.get("kind") in gfx.KINDS and nw > 10:
+            raise HTTPException(400, f"Scene {i + 1} mein {nw} shabd hain. Har 2-3 second mein visual badalna zaroori hai: ek graphic scene mein max 10 shabd, ise do scene mein todo")
         if x.get("kind", "image") not in ok_kinds:
             raise HTTPException(400, f"Scene {i + 1}: kind '{x.get('kind')}' nahi chalega. Chalne wale: {', '.join(ok_kinds)}")
     tail = " ".join(re.sub(r"\[[^\]]*\]", " ", d["voice_text"]).lower().split()[-25:])
