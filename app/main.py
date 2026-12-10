@@ -241,7 +241,7 @@ def _validate(d):
     ok_kinds = ("image", "info") + gfx.KINDS
     for i, x in enumerate(d.get("scenes", [])):
         nw = len([w for w in re.sub(r"\[[^\]]*\]", " ", x.get("text", "")).split() if re.search(r"\w", w)])
-        if x.get("kind") in gfx.KINDS and nw > 8:
+        if x.get("kind") in gfx.KINDS and x.get("kind") != "cta" and nw > 8:
             raise HTTPException(400, f"Scene {i + 1} mein {nw} shabd hain. Har 2-3 second mein visual badalna zaroori hai: ek graphic scene mein max 8 shabd, ise do scene mein todo")
         if x.get("kind", "image") not in ok_kinds:
             raise HTTPException(400, f"Scene {i + 1}: kind '{x.get('kind')}' nahi chalega. Chalne wale: {', '.join(ok_kinds)}")

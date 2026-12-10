@@ -133,9 +133,9 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
                     t0 = start + 0.12 + 0.55 * i
                 cues.append(max(t0, start + 0.05))
             sh.update({"kind": "gfx", "gkind": kind, "spec": spec, "cues": cues})
-            if kind != "headline":
+            if kind not in ("headline", "cta"):
                 info_events.append((cues, None, "pop"))
-            if kind == "headline" and not spec.get("caption"):
+            if kind in ("headline", "cta") and not spec.get("caption"):
                 off.append(rng)
         else:
             sh["img"] = render.prep_image(imgs[img_i][1]); img_i += 1

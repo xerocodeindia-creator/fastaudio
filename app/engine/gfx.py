@@ -8,7 +8,7 @@ import numpy as np, cv2
 from PIL import Image, ImageDraw
 from .render import W, H, font, FB, FX, FS, ease, eout, eio
 
-KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map", "impact", "stack")
+KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map", "impact", "stack", "cta")
 BG = (11, 11, 11)
 WHT = (245, 245, 245); GRY = (150, 156, 166); DIM = (70, 72, 78); CARD = (22, 23, 26); PILL = (40, 40, 42)
 COL = {"green": (34, 197, 120), "red": (255, 77, 94), "gold": (255, 194, 75), "grey": (154, 163, 175),
@@ -379,7 +379,7 @@ def k_character(img, d, sp, s, t, cues):
     specs = [(sp.get("who", "ashu"), sp.get("mood", "explain"), sp.get("prop", ""), sp.get("say"))]
     if two:
         specs.append((sp.get("who2"), sp.get("mood2", "explain"), sp.get("prop2", ""), sp.get("say2")))
-    env = env3d.name(sp.get("env")) or "street"
+    env = env3d.name(sp.get("env"))
     scale = (25 if two else 28) * (1 + 0.12 * eout(tl / 3.0))
     yaw = (-0.5 + 1.0 * eio(tl / 3.2)) + 0.1 * math.sin(tl * 2.1)
     boxes = []
@@ -389,7 +389,14 @@ def k_character(img, d, sp, s, t, cues):
         lift = 14 * (1 - q) ** 2 if 0 <= q < 1 else (14 if q < 0 else 0.7 * math.sin(min(1.0, (q - 1) * 2.2) * math.pi) * math.exp(-(q - 1)))
         boxes += voxel.char_boxes(who, mood, prop, t=tl, ph=i * 1.7, ox=ox - (2 if two else 0) * 0, oy=lift)
     base_y = 1330
-    arr = _world(env, t, boxes, 540, base_y, scale, yaw)
+    if env:
+        arr = _world(env, t, boxes, 540, base_y, scale, yaw)
+    else:
+        arr = np.array(img)
+        for ox in offs:
+            voxel.platform(arr, 540 + ox * scale * math.cos(yaw), base_y + 8, rx=(150 if two else 200) * scale / 28,
+                           color=col(sp.get("color"), "green"), a=a)
+        voxel.draw_boxes(arr, boxes, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
     img2 = Image.fromarray(arr); d2 = ImageDraw.Draw(img2)
     title_pill(d2, sp.get("title"), t, s)
     for i, ((who, mood, prop, say), ox) in enumerate(zip(specs, offs)):
@@ -429,8 +436,8 @@ def k_impact(img, d, sp, s, t, cues):
     c = col(sp.get("color"), "red")
     t0 = cues[0] if cues else s + 0.15
     from . import env3d
-    env = env3d.name(sp.get("env")) or "city"
-    arr = env3d.sky(env, t).astype(np.float32)
+    env = env3d.name(sp.get("env"))
+    arr = (env3d.sky(env, t) if env else np.array(img)).astype(np.float32)
     # flash tint
     fl = max(0.0, 1 - tl / 0.7)
     if fl > 0:
@@ -446,10 +453,14 @@ def k_impact(img, d, sp, s, t, cues):
                 (_coin if rain == "coins" else _note)(d2, x + 30 * math.sin(tl * 2 + i), y, r * 0.8, a0 + tl * spin, 0.55)
     arr = np.array(pil)
     yaw_i = 0.25 * math.sin(tl * 1.3)
-    arr[1265:] = env3d.ENVS[env][2]
-    voxel.draw_boxes(arr, env3d.ground_boxes(env), cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
-    voxel.draw_boxes(arr, env3d.layout(env, t) + voxel.char_boxes(sp.get("who", "ashu"), sp.get("mood", "shock"), sp.get("prop", ""), t=tl),
-                     cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
+    cb = voxel.char_boxes(sp.get("who", "ashu"), sp.get("mood", "shock"), sp.get("prop", ""), t=tl)
+    if env:
+        arr[1265:] = env3d.ENVS[env][2]
+        voxel.draw_boxes(arr, env3d.ground_boxes(env), cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
+        voxel.draw_boxes(arr, env3d.layout(env, t) + cb, cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
+    else:
+        voxel.platform(arr, 540, 1333, rx=210, color=c, a=1.0)
+        voxel.draw_boxes(arr, cb, cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
     pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
     if rain in ("coins", "notes"):
         for i, (x, ph, sp_, r, a0, spin) in enumerate(_RAIN[11:]):
@@ -493,7 +504,7 @@ def k_impact(img, d, sp, s, t, cues):
 # ---------- stack: 3D cash stacks rising brick by brick ----------
 def k_stack(img, d, sp, s, t, cues):
     from . import voxel, env3d
-    env = env3d.name(sp.get("env")) or "studio"
+    env = env3d.name(sp.get("env"))
     stacks = sp.get("stacks", [])[:3]
     n = max(1, len(stacks))
     vmax = max([float(x.get("value", 0)) for x in stacks] + [1e-6])
@@ -518,10 +529,14 @@ def k_stack(img, d, sp, s, t, cues):
             drop = (1 - eout(((t - ti) * nb / 0.9) % 1)) * 3 if shown < nb else 0
             tops.append((xs[i], shown * 1.05 + 1.2, st, ti, shown == nb))
     SC = 32 * (1 + 0.08 * eout((t - s) / 3.0)); YAW = -0.45 + 0.9 * eio((t - s) / 3.5)
-    arr = env3d.sky(env, t)
-    arr[1190:] = env3d.ENVS[env][2]
-    voxel.draw_boxes(arr, env3d.ground_boxes(env), cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
-    voxel.draw_boxes(arr, env3d.layout(env, t) + boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
+    if env:
+        arr = env3d.sky(env, t)
+        arr[1190:] = env3d.ENVS[env][2]
+        voxel.draw_boxes(arr, env3d.ground_boxes(env), cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
+        voxel.draw_boxes(arr, env3d.layout(env, t) + boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
+    else:
+        arr = np.array(img)
+        voxel.draw_boxes(arr, boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
     pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
     title_pill(d2, sp.get("title"), t, s)
     for i, st in enumerate(stacks):
@@ -541,6 +556,70 @@ def k_stack(img, d, sp, s, t, cues):
     return np.array(pil)
 
 
+# ---------- cta: question + character + pulsing Instagram-style comment button ----------
+def _comment_icon(d, x, y, r, colr, w=6):
+    d.ellipse((x - r, y - r, x + r, y + r * 0.92), outline=colr, width=w)
+    d.polygon([(x - r * 0.75, y + r * 0.45), (x - r * 1.05, y + r * 1.15), (x - r * 0.25, y + r * 0.82)], fill=colr)
+
+
+def k_cta(img, d, sp, s, t, cues):
+    from . import voxel
+    tl = t - s
+    c = col(sp.get("color"), "gold")
+    # question (Poppins Bold), words pop in
+    words = str(sp.get("text", "")).split()
+    hl = {w.lower().strip("?.,!") for w in str(sp.get("highlight", "")).split()}
+    f = font(FB, 78); lines = wrap_words(d, words, f, 900)
+    lh = 96; y0 = 520 - (len(lines) - 1) * lh / 2; k = 0
+    for li, ln in enumerate(lines):
+        lw = d.textlength(" ".join(ln), font=f); x = W / 2 - lw / 2; y = y0 + li * lh
+        for wd in ln:
+            p = eout((tl - 0.05 - k * 0.06) / 0.25); k += 1
+            if p > 0:
+                cc = c if wd.lower().strip("?.,!") in hl else WHT
+                d.text((x, y + 30 * (1 - p)), wd, font=f, fill=mixc(cc, p), anchor="lm")
+            x += d.textlength(wd + " ", font=f)
+    arr = np.array(img)
+    # character
+    a = eout(tl / 0.4)
+    q = tl / 0.42
+    lift = 14 * (1 - q) ** 2 if q < 1 else 0.6 * math.sin(min(1.0, (q - 1) * 2.2) * math.pi) * math.exp(-(q - 1))
+    voxel.platform(arr, 540, 1108, rx=170, color=c, a=a)
+    voxel.draw_boxes(arr, voxel.char_boxes(sp.get("who", "riya"), sp.get("mood", "happy"), "", t=tl, oy=lift), cx=540, base_y=1100,
+                     scale=22, yaw=-0.35 + 0.7 * eio(tl / 2.5), pitch=14)
+    pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
+    # comment button
+    tb = s + 0.45
+    if t >= tb:
+        p = eout((t - tb) / 0.35)
+        pulse = 1 + 0.05 * math.sin((t - tb) * 7)
+        label = str(sp.get("button", "Comment karo"))
+        fb = font(FB, 52); tw = d2.textlength(label, font=fb)
+        bw = (tw + 170) * pulse * (0.6 + 0.4 * p); bh = 118 * pulse * (0.6 + 0.4 * p)
+        cx, cy = W / 2, 1240
+        # ripples (tap)
+        for r_i in range(2):
+            ph = ((t - tb) * 1.1 + r_i * 0.5) % 1
+            rr = 40 + ph * 160
+            d2.rounded_rectangle((cx - bw / 2 - rr * 0.6, cy - bh / 2 - rr * 0.3, cx + bw / 2 + rr * 0.6, cy + bh / 2 + rr * 0.3), 80,
+                                 outline=mixc(c, (1 - ph) * 0.8 * p), width=4)
+        d2.rounded_rectangle((cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2), int(bh / 2), fill=mixc(WHT, p))
+        ix = cx - bw / 2 + 70 * pulse
+        _comment_icon(d2, ix, cy - 4, 26 * pulse, mixc(BG, p, WHT))
+        d2.text((ix + 50 * pulse, cy), label, font=font(FB, max(10, int(52 * pulse * (0.6 + 0.4 * p)))), fill=mixc(BG, p, WHT), anchor="lm")
+        # finger tap
+        tp = (t - tb) % 1.2
+        fx_, fy_ = cx + bw / 2 - 40, cy + 30 + 60 * max(0.0, 1 - tp / 0.25) + 60 * max(0.0, (tp - 0.6) / 0.6)
+        d2.ellipse((fx_ - 26, fy_ - 26, fx_ + 26, fy_ + 26), fill=mixc((255, 220, 190), p), outline=mixc(BG, p, WHT), width=4)
+        kw = sp.get("keyword")
+        if kw:
+            k2 = ease((t - tb - 0.4) / 0.3)
+            txt = f"Likho: {kw}"; fk = font(FB, 44); kw_w = d2.textlength(txt, font=fk)
+            d2.rounded_rectangle((W / 2 - kw_w / 2 - 26, 1362, W / 2 + kw_w / 2 + 26, 1426), 32, fill=mixc(c, k2))
+            d2.text((W / 2, 1394), txt, font=fk, fill=mixc(BG, k2, c), anchor="mm")
+    return np.array(pil)
+
+
 _MAPS = {}
 
 
@@ -552,7 +631,7 @@ def k_map(img, d, sp, s, t, cues):
     return map3d.frame(sp, s, t, cues, _MAPS[key])
 
 
-DRAW = {"impact": k_impact, "stack": k_stack, "character": k_character, "map": k_map, "headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list}
+DRAW = {"cta": k_cta, "impact": k_impact, "stack": k_stack, "character": k_character, "map": k_map, "headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list}
 
 
 def frame(kind, spec, s, t, cues):

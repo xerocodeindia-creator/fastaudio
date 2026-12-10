@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageFilter
 W, H, FPS = 1080, 1920, 30
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONTS = os.environ.get("FONTS_DIR", os.path.join(HERE, "..", "..", "fonts"))
-FB, FX, FS = (os.path.join(FONTS, f) for f in ("Poppins-Bold.ttf", "Poppins-ExtraBold.ttf", "Poppins-SemiBold.ttf"))
+FB, FX, FS = (os.path.join(FONTS, f) for f in ("Poppins-Bold.ttf", "Poppins-Bold.ttf", "Poppins-Bold.ttf"))  # Ashish: Poppins Bold everywhere
 _FC = {}
 
 
