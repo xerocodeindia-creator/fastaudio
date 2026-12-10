@@ -244,6 +244,7 @@ async function settings(){const M=$('#main');const [s,chs]=await Promise.all([ap
   return `<select name="voice_id"><option value="">— Aawaz chuno —</option>${voices.map(v=>`<option value="${v.voice_id}" ${(v.voice_id===cur||(byName&&byName.voice_id===v.voice_id))?'selected':''}>${esc(v.name)}</option>`).join('')}</select>${byName?'<small class="msg">Naam se mil gayi, Save dabao.</small>':''}`};
  const chCard=(c={},isNew)=>`<div class="card ch"><div class="grid2"><div><label>Channel ka naam</label><input name="name" value="${esc(c.name||'')}" placeholder="Jaise: Business Ideas"></div>
   <div><label>Aawaz (ElevenLabs)</label>${vsel(c)}</div><div><label>Roz kitni scripts</label><input name="per_day" type="number" min="0" max="20" value="${c.per_day??3}"></div>
+  <div><label>Roz kitni video apne aap banein (sirf bina-image wale channel)</label><input name="auto_videos" type="number" min="0" max="30" value="${c.auto_videos??0}"></div>
   <div><label>Aawaz ki speed</label><select name="speed">${[1,1.1,1.2,1.25,1.3,1.4].map(x=>`<option value="${x}" ${Math.abs((c.speed||1.25)-x)<.01?'selected':''}>${x}x${x===1.25?' (normal reel)':''}</option>`).join('')}</select></div></div>
   <details><summary class="msg">Channel ke rules (script kaisi likhni hai)</summary><textarea name="rules">${esc(c.rules||'')}</textarea></details>
   <input type="hidden" name="slug" value="${esc(c.slug||'')}"><input type="hidden" name="bgm" value="${c.bgm===0?0:1}">
@@ -276,7 +277,7 @@ async function settings(){const M=$('#main');const [s,chs]=await Promise.all([ap
  M.querySelectorAll('.ch').forEach(card=>{const val=n=>card.querySelector(`[name=${n}]`).value;
   card.querySelector('[data-save]').onclick=async()=>{const name=val('name').trim();if(!name)return toast('Naam daalo');
    const slug=val('slug')||name.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,20)||('ch'+Date.now()%10000);
-   try{await api('/api/channels',{method:'POST',body:JSON.stringify({slug,name,voice_id:val('voice_id'),speed:+val('speed'),per_day:+val('per_day'),bgm:val('bgm')==='1',rules:val('rules')})});toast('Save ho gaya');settings()}catch(e){alert(e.message)}};
+   try{await api('/api/channels',{method:'POST',body:JSON.stringify({slug,name,voice_id:val('voice_id'),speed:+val('speed'),per_day:+val('per_day'),auto_videos:+val('auto_videos'),bgm:val('bgm')==='1',rules:val('rules')})});toast('Save ho gaya');settings()}catch(e){alert(e.message)}};
   const del=card.querySelector('[data-del]');if(del)del.onclick=async()=>{if(confirm('Yeh channel delete karna hai?')){await api('/api/channels/'+encodeURIComponent(val('slug')),{method:'DELETE'});settings()}}})}
 
 const TXS={queued:'Line mein hai',download:'Reel download ho rahi hai',audio:'Aawaz nikal rahi hai',stt:'Script likhi ja rahi hai (ElevenLabs)',done:'Ho gaya'};

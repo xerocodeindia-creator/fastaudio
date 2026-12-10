@@ -177,11 +177,11 @@ async def save_channel(request: Request, _=Depends(user_or_api)):
     slug = "".join(c for c in b.get("slug", "").lower() if c.isalnum() or c in "-_")
     if not slug:
         raise HTTPException(400, "Channel ka slug chahiye")
-    db.ex("""insert into channels(slug,name,voice_id,speed,bgm,rules,per_day,active) values(?,?,?,?,?,?,?,?)
+    db.ex("""insert into channels(slug,name,voice_id,speed,bgm,rules,per_day,active,auto_videos) values(?,?,?,?,?,?,?,?,?)
           on conflict(slug) do update set name=excluded.name, voice_id=excluded.voice_id, speed=excluded.speed,
-          bgm=excluded.bgm, rules=excluded.rules, per_day=excluded.per_day, active=excluded.active""",
+          bgm=excluded.bgm, rules=excluded.rules, per_day=excluded.per_day, active=excluded.active, auto_videos=excluded.auto_videos""",
           (slug, b.get("name") or slug, b.get("voice_id", ""), float(b.get("speed", 1.25)), int(bool(b.get("bgm", True))),
-           b.get("rules", ""), int(b.get("per_day", 3)), int(bool(b.get("active", True)))))
+           b.get("rules", ""), int(b.get("per_day", 3)), int(bool(b.get("active", True))), max(0, min(30, int(b.get("auto_videos", 0) or 0)))))
     return {"ok": True}
 
 
@@ -241,8 +241,8 @@ def _validate(d):
     ok_kinds = ("image", "info") + gfx.KINDS
     for i, x in enumerate(d.get("scenes", [])):
         nw = len([w for w in re.sub(r"\[[^\]]*\]", " ", x.get("text", "")).split() if re.search(r"\w", w)])
-        if x.get("kind") in gfx.KINDS and nw > 10:
-            raise HTTPException(400, f"Scene {i + 1} mein {nw} shabd hain. Har 2-3 second mein visual badalna zaroori hai: ek graphic scene mein max 10 shabd, ise do scene mein todo")
+        if x.get("kind") in gfx.KINDS and nw > 8:
+            raise HTTPException(400, f"Scene {i + 1} mein {nw} shabd hain. Har 2-3 second mein visual badalna zaroori hai: ek graphic scene mein max 8 shabd, ise do scene mein todo")
         if x.get("kind", "image") not in ok_kinds:
             raise HTTPException(400, f"Scene {i + 1}: kind '{x.get('kind')}' nahi chalega. Chalne wale: {', '.join(ok_kinds)}")
     tail = " ".join(re.sub(r"\[[^\]]*\]", " ", d["voice_text"]).lower().split()[-25:])
@@ -257,9 +257,27 @@ async def add_scripts(request: Request, who=Depends(user_or_api)):
     ids = []
     for d in items:
         _validate(d)
-        ids.append(db.ex("insert into scripts(channel,title,created,day,status,data) values(?,?,?,?,?,?)",
-                         (d["channel"], d["title"], time.time(), d.get("day") or (datetime.datetime.utcnow() + datetime.timedelta(hours=5, minutes=30)).date().isoformat(), "new", json.dumps(d, ensure_ascii=False))))
+        sid = db.ex("insert into scripts(channel,title,created,day,status,data) values(?,?,?,?,?,?)",
+                    (d["channel"], d["title"], time.time(), d.get("day") or (datetime.datetime.utcnow() + datetime.timedelta(hours=5, minutes=30)).date().isoformat(), "new", json.dumps(d, ensure_ascii=False)))
+        ids.append(sid)
+        _auto_render(sid, d)
     return {"ok": True, "ids": ids}
+
+
+def _auto_render(sid, d):
+    """Infographic channels can make their videos by themselves (no images needed): first N scripts of the day."""
+    ch = db.q("select * from channels where slug=?", (d["channel"],), one=True)
+    n = (ch["auto_videos"] or 0) if ch else 0
+    if n <= 0 or any(x.get("kind", "image") == "image" for x in d.get("scenes", [])):
+        return
+    day0 = time.time() - 20 * 3600
+    done = db.q("""select count(*) c from jobs j join scripts s on s.id=j.script_id where s.channel=? and j.auto=1 and j.created>?""",
+                (d["channel"], day0), one=True)["c"]
+    if done >= n:
+        return
+    jid = db.ex("insert into jobs(script_id,kind,status,stage,created,zip,voice_mp3,auto) values(?,?,?,?,?,?,?,1)",
+                (sid, "final", "queued", "queued", time.time(), "", None))
+    worker.enqueue(jid)
 
 
 @app.put("/api/scripts/{sid}")

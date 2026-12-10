@@ -150,6 +150,10 @@ def _rotx(p, ang, cy, cz):
     return (p[0], cy + y * ca - z * sa, cz + y * sa + z * ca)
 
 
+def char_boxes(who="ashu", mood="happy", prop="", t=0.0, ph=0.0, ox=0.0, oy=0.0, oz=0.0):
+    return [(n, x + ox, y + oy, z + oz, w, h, d, c, a, l) for (n, x, y, z, w, h, d, c, a, l) in _boxes(who, mood, prop, t, ph)]
+
+
 def draw(canvas, who="ashu", mood="happy", prop="", t=0.0, cx=540, base_y=1150, scale=38.0, yaw=0.0, ph=0.0, alpha=1.0):
     """Draw one character onto canvas (H,W,3 uint8, modified in place). base_y = screen y of the feet."""
     return draw_boxes(canvas, _boxes(who, mood, prop, t, ph), cx, base_y, scale, yaw, alpha)

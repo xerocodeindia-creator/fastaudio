@@ -361,33 +361,43 @@ def _bubble(d, x, y, text, p, tail_x):
             d.text((x, y - bh2 + 18 + lh / 2 + i * lh * sc), " ".join(l), font=font(FB, max(10, int(44 * sc))), fill=BG, anchor="mm")
 
 
+def _world(env, t, boxes, cx, base_y, scale, yaw, pitch=14):
+    """Coloured 3D world: sky + ground + scenery + the given boxes, one camera."""
+    from . import voxel, env3d
+    arr = env3d.sky(env, t)
+    arr[base_y - 60:] = env3d.ENVS[env][2]
+    voxel.draw_boxes(arr, env3d.ground_boxes(env), cx=cx, base_y=base_y, scale=scale, yaw=yaw, pitch=pitch)
+    voxel.draw_boxes(arr, env3d.layout(env, t) + boxes, cx=cx, base_y=base_y, scale=scale, yaw=yaw, pitch=pitch)
+    return arr
+
+
 def k_character(img, d, sp, s, t, cues):
-    from . import voxel
-    title_pill(d, sp.get("title"), t, s)
-    arr = np.array(img)
+    from . import voxel, env3d
     two = bool(sp.get("who2"))
-    a = eout((t - s) / 0.45)
-    spots = [(330, 1290), (760, 1290)] if two else [(540, 1295)]
+    tl = t - s
+    a = eout(tl / 0.45)
     specs = [(sp.get("who", "ashu"), sp.get("mood", "explain"), sp.get("prop", ""), sp.get("say"))]
     if two:
         specs.append((sp.get("who2"), sp.get("mood2", "explain"), sp.get("prop2", ""), sp.get("say2")))
-    tl = t - s
-    scale = (29 if two else 33) * (1 + 0.10 * eout(tl / 3.0))
-    for i, ((who, mood, prop, say), (cx, by)) in enumerate(zip(specs, spots)):
-        slide = (1 - a) * (260 if i == 0 else -260) * (1 if two else 0)
-        q = tl / 0.42
-        rise = -420 * (1 - q) ** 2 if q < 1 else -18 * math.sin(min(1.0, (q - 1) * 2.2) * math.pi) * math.exp(-(q - 1))
-        rise = rise + (0 if q >= 1 else 0)
-        voxel.platform(arr, cx + slide, by + 10, rx=200 if not two else 160, color=col(sp.get("color"), "green"), a=a)
-        yaw = ((0.35 if i == 0 else -0.35) + 0.25 * math.sin(tl * 0.9)) if two else (-0.55 + 1.1 * eio(tl / 3.2)) + 0.12 * math.sin(tl * 2.1)
-        voxel.draw(arr, who, mood, prop, t=t - s, cx=cx + slide, base_y=by + rise, scale=scale, yaw=yaw, ph=i * 1.7, alpha=a)
+    env = env3d.name(sp.get("env")) or "street"
+    scale = (25 if two else 28) * (1 + 0.12 * eout(tl / 3.0))
+    yaw = (-0.5 + 1.0 * eio(tl / 3.2)) + 0.1 * math.sin(tl * 2.1)
+    boxes = []
+    offs = [-7.5, 7.5] if two else [0.0]
+    for i, ((who, mood, prop, say), ox) in enumerate(zip(specs, offs)):
+        q = (tl - 0.12 * i) / 0.42
+        lift = 14 * (1 - q) ** 2 if 0 <= q < 1 else (14 if q < 0 else 0.7 * math.sin(min(1.0, (q - 1) * 2.2) * math.pi) * math.exp(-(q - 1)))
+        boxes += voxel.char_boxes(who, mood, prop, t=tl, ph=i * 1.7, ox=ox - (2 if two else 0) * 0, oy=lift)
+    base_y = 1330
+    arr = _world(env, t, boxes, 540, base_y, scale, yaw)
     img2 = Image.fromarray(arr); d2 = ImageDraw.Draw(img2)
-    for i, ((who, mood, prop, say), (cx, by)) in enumerate(zip(specs, spots)):
+    title_pill(d2, sp.get("title"), t, s)
+    for i, ((who, mood, prop, say), ox) in enumerate(zip(specs, offs)):
         tb = cues[i] if i < len(cues) else s + 0.5 + 0.8 * i
-        head_top = by - (17.5 * scale * 1.02)
-        _bubble(d2, cx + (60 if not two else 0), head_top - 40, say, ease((t - tb) / 0.3), cx + 20)
+        sx = 540 + ox * scale * math.cos(yaw) * 0.95
+        head_top = base_y - 19.5 * scale * 0.95
+        _bubble(d2, sx + (50 if not two else 0), head_top - 30, say, ease((t - tb) / 0.3), sx + 20)
     return np.array(img2)
-
 
 # ---------- impact: 3D hook (camera slam + flash + shake + character + slamming number + raining money) ----------
 _RNG = np.random.RandomState(11)
@@ -418,7 +428,9 @@ def k_impact(img, d, sp, s, t, cues):
     tl = t - s
     c = col(sp.get("color"), "red")
     t0 = cues[0] if cues else s + 0.15
-    arr = np.array(img).astype(np.float32)
+    from . import env3d
+    env = env3d.name(sp.get("env")) or "city"
+    arr = env3d.sky(env, t).astype(np.float32)
     # flash tint
     fl = max(0.0, 1 - tl / 0.7)
     if fl > 0:
@@ -433,9 +445,11 @@ def k_impact(img, d, sp, s, t, cues):
             if -60 < y < H - 300:
                 (_coin if rain == "coins" else _note)(d2, x + 30 * math.sin(tl * 2 + i), y, r * 0.8, a0 + tl * spin, 0.55)
     arr = np.array(pil)
-    voxel.platform(arr, 540, 1330, rx=210, color=c, a=1.0)
-    voxel.draw(arr, sp.get("who", "ashu"), sp.get("mood", "shock"), sp.get("prop", ""), t=tl, cx=540, base_y=1325, scale=30,
-               yaw=0.25 * math.sin(tl * 1.3))
+    yaw_i = 0.25 * math.sin(tl * 1.3)
+    arr[1265:] = env3d.ENVS[env][2]
+    voxel.draw_boxes(arr, env3d.ground_boxes(env), cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
+    voxel.draw_boxes(arr, env3d.layout(env, t) + voxel.char_boxes(sp.get("who", "ashu"), sp.get("mood", "shock"), sp.get("prop", ""), t=tl),
+                     cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
     pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
     if rain in ("coins", "notes"):
         for i, (x, ph, sp_, r, a0, spin) in enumerate(_RAIN[11:]):
@@ -478,9 +492,8 @@ def k_impact(img, d, sp, s, t, cues):
 
 # ---------- stack: 3D cash stacks rising brick by brick ----------
 def k_stack(img, d, sp, s, t, cues):
-    from . import voxel
-    title_pill(d, sp.get("title"), t, s)
-    arr = np.array(img)
+    from . import voxel, env3d
+    env = env3d.name(sp.get("env")) or "studio"
     stacks = sp.get("stacks", [])[:3]
     n = max(1, len(stacks))
     vmax = max([float(x.get("value", 0)) for x in stacks] + [1e-6])
@@ -505,8 +518,12 @@ def k_stack(img, d, sp, s, t, cues):
             drop = (1 - eout(((t - ti) * nb / 0.9) % 1)) * 3 if shown < nb else 0
             tops.append((xs[i], shown * 1.05 + 1.2, st, ti, shown == nb))
     SC = 32 * (1 + 0.08 * eout((t - s) / 3.0)); YAW = -0.45 + 0.9 * eio((t - s) / 3.5)
-    voxel.draw_boxes(arr, boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
+    arr = env3d.sky(env, t)
+    arr[1190:] = env3d.ENVS[env][2]
+    voxel.draw_boxes(arr, env3d.ground_boxes(env), cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
+    voxel.draw_boxes(arr, env3d.layout(env, t) + boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
     pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
+    title_pill(d2, sp.get("title"), t, s)
     for i, st in enumerate(stacks):
         lab = str(st.get("label", ""))
         sx = 540 + xs[i] * SC * math.cos(YAW) * 1.0
