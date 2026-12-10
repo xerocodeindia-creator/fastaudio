@@ -140,9 +140,10 @@ def info_frame(info, s, t, bar_times):
 
 
 BEAT = 2.0
-_BZ = [1.0, 1.10, 1.03, 1.13, 1.05, 1.09, 1.01, 1.12]
-_BX = [0, -38, 34, 0, 42, -30, 18, -20]
-_BY = [0, 26, -22, 34, -8, 18, -26, 10]
+_BZ = [1.0, 1.13, 1.04, 1.17, 1.07, 1.12, 1.02, 1.15]
+_BX = [0, -46, 40, 0, 52, -36, 22, -26]
+_BY = [0, 30, -26, 40, -10, 22, -30, 12]
+_BR = [0, -1.6, 1.3, -1.0, 1.8, -1.4, 0.9, -1.2]
 
 
 def beats(s, e):
@@ -159,14 +160,15 @@ def beat_cam(t, s, e, seed=0):
     o = (seed // 7919) % 3
     def val(i):
         j = (i + o) % len(_BZ)
-        return _BZ[j] if i else 1.0, _BX[j] if i else 0, _BY[j] if i else 0
-    z1, x1, y1 = val(k)
+        return (_BZ[j], _BX[j], _BY[j], _BR[j]) if i else (1.0, 0, 0, 0)
+    z1, x1, y1, r1 = val(k)
     if k > 0:
-        z0, x0, y0 = val(k - 1)
-        a = eio((t - (s + k * BEAT)) / 0.28)
-        z1, x1, y1 = z0 + (z1 - z0) * a, x0 + (x1 - x0) * a, y0 + (y1 - y0) * a
-    drift = 1 + 0.018 * ((t - s) % BEAT) / BEAT
-    return z1 * drift, x1, y1
+        z0, x0, y0, r0 = val(k - 1)
+        a = eio((t - (s + k * BEAT)) / 0.24)
+        z1, x1, y1, r1 = z0 + (z1 - z0) * a, x0 + (x1 - x0) * a, y0 + (y1 - y0) * a, r0 + (r1 - r0) * a
+    drift = 1 + 0.035 * ((t - s) % BEAT) / BEAT
+    sway = 0.5 * math.sin((t - s) * 1.7 + seed % 5)
+    return z1 * drift, x1 + 8 * math.sin((t - s) * 1.1), y1 + 6 * math.cos((t - s) * 0.9), r1 + sway
 
 
 CF_SIZE = 44
@@ -235,10 +237,10 @@ def render(shots, words, caps, punch_times, mix_wav, out_path, dur, scale=1.0, c
             else:
                 from . import gfx
                 f = gfx.frame(sh["gkind"], sh["spec"], sh["start"], t, sh["cues"])
-            z, dx, dy = beat_cam(t, sh["start"], sh["end"], sh["seed"])
-            z *= (1 + 0.035 * punch(t))
-            if abs(z - 1) > 0.002 or dx or dy:
-                M = cv2.getRotationMatrix2D((W / 2, H * 0.47), 0, z)
+            z, dx, dy, rot = beat_cam(t, sh["start"], sh["end"], sh["seed"])
+            z *= (1 + 0.05 * punch(t))
+            if abs(z - 1) > 0.002 or dx or dy or rot:
+                M = cv2.getRotationMatrix2D((W / 2, H * 0.47), rot, z)
                 M[0, 2] += dx; M[1, 2] += dy
                 f = cv2.warpAffine(np.ascontiguousarray(f), M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=(11, 11, 11))
             return f
@@ -262,21 +264,48 @@ def render(shots, words, caps, punch_times, mix_wav, out_path, dur, scale=1.0, c
     for i, sh in enumerate(shots):
         sh["seed"] = i * 7919
 
-    XF = 0.14
+    XF = 0.22
 
     def zoomed(f, z):
         M = cv2.getRotationMatrix2D((W / 2, H / 2), 0, z); return cv2.warpAffine(f, M, (W, H), borderMode=cv2.BORDER_REFLECT)
+
+    def shifted(f, dx, dy, blur_dir=None, amt=0):
+        M = np.float32([[1, 0, dx], [0, 1, dy]])
+        g = cv2.warpAffine(f, M, (W, H), borderMode=cv2.BORDER_CONSTANT, borderValue=(11, 11, 11))
+        if amt > 1:
+            k = int(amt) | 1
+            g = cv2.blur(g, (k, 1) if blur_dir == "h" else (1, k))
+        return g
+
+    def transition(i, prev, cur, a):
+        """Motion transitions (whip pans / zoom-through) between graphic scenes; image reels keep the soft zoom-blur."""
+        kind = shots[i]["kind"]
+        if kind not in ("gfx", "info") and shots[i - 1]["kind"] not in ("gfx", "info"):
+            g = zoomed(prev, 1 + 0.10 * a); f = zoomed(cur, 1.06 - 0.06 * a)
+            if a < 0.5:
+                g = cv2.GaussianBlur(g, (0, 0), 1 + 6 * a)
+            return (g * (1 - a) + f * a).astype(np.uint8)
+        mode = i % 4
+        bl = 60 * math.sin(math.pi * a)
+        if mode in (0, 2):  # whip left / right
+            sg = -1 if mode == 0 else 1
+            g = shifted(prev, sg * W * a, 0, "h", bl); f = shifted(cur, -sg * W * (1 - a), 0, "h", bl)
+            return f if a > 0.5 else np.maximum(g, f)
+        if mode == 1:  # whip up
+            g = shifted(prev, 0, -H * a, "v", bl); f = shifted(cur, 0, H * (1 - a), "v", bl)
+            return np.maximum(g, f)
+        g = zoomed(prev, 1 + 0.9 * a); f = zoomed(cur, 0.55 + 0.45 * a)   # zoom-through
+        if a < 0.6:
+            g = cv2.GaussianBlur(g, (0, 0), 1 + 10 * a)
+        return (g * (1 - a) + f * a).astype(np.uint8)
 
     def frame_at(t):
         for i, sh in enumerate(shots):
             if sh["start"] <= t < sh["end"] or i == len(shots) - 1:
                 f = shot_frame(sh, t)
                 if i > 0 and t < sh["start"] + XF:
-                    a = eio((t - sh["start"]) / XF); g = shot_frame(shots[i - 1], t)
-                    g = zoomed(g, 1 + 0.10 * a); f = zoomed(f, 1.06 - 0.06 * a)
-                    if a < 0.5:
-                        g = cv2.GaussianBlur(g, (0, 0), 1 + 6 * a)
-                    f = (g * (1 - a) + f * a).astype(np.uint8)
+                    a = eio((t - sh["start"]) / XF)
+                    f = transition(i, shot_frame(shots[i - 1], t), f, a)
                 return f
 
     ow, oh = int(W * scale) // 2 * 2, int(H * scale) // 2 * 2

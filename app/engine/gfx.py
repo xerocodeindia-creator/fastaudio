@@ -6,7 +6,7 @@ Every element lives between y≈400 and y≈1330 so the Reels UI and the bottom 
 import math
 import numpy as np, cv2
 from PIL import Image, ImageDraw
-from .render import W, H, font, FB, FX, FS, ease, eout
+from .render import W, H, font, FB, FX, FS, ease, eout, eio
 
 KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map", "impact", "stack")
 BG = (11, 11, 11)
@@ -38,9 +38,32 @@ def _bg():
 _BG = _bg()
 
 
+_PR = np.random.RandomState(5)
+_BOKEH = [(_PR.uniform(0, W), _PR.uniform(0, H), _PR.uniform(3, 9), _PR.uniform(12, 40), _PR.uniform(0, 6.28), _PR.choice([0, 1, 2])) for _ in range(34)]
+_BCOL = [(255, 194, 75), (34, 197, 120), (90, 160, 255)]
+
+
 def bg(t):
     off = int(t * 9) % 60
-    return _BG[off:off + H].copy()
+    g = _BG[off:off + H].copy()
+    small = np.zeros((H // 4, W // 4, 3), np.float32)
+    for (x, y, r, sp, ph, c) in _BOKEH:
+        yy = (y - t * sp) % H; xx = x + 25 * math.sin(t * 0.6 + ph); a = 0.35 + 0.35 * math.sin(t * 1.5 + ph)
+        col = _BCOL[c]
+        cv2.circle(small, (int(xx / 4), int(yy / 4)), max(1, int(r / 4)), (col[0] * a, col[1] * a, col[2] * a), -1, cv2.LINE_AA)
+    small = cv2.GaussianBlur(small, (0, 0), 2.2) * 0.55
+    return np.clip(g.astype(np.float32) + cv2.resize(small, (W, H), interpolation=cv2.INTER_LINEAR), 0, 255).astype(np.uint8)
+
+
+def burst(d, x, y, tr, color, n=14, r0=60, r1=230):
+    """Radial spark burst when something lands (tr = seconds since landing)."""
+    if tr < 0 or tr > 0.5:
+        return
+    p = eout(tr / 0.5); a = 1 - tr / 0.5
+    for i in range(n):
+        ang = i * 2 * math.pi / n + 0.3
+        ra, rb = r0 + (r1 - r0) * p * 0.6, r0 + (r1 - r0) * p
+        d.line((x + ra * math.cos(ang), y + ra * math.sin(ang), x + rb * math.cos(ang), y + rb * math.sin(ang)), fill=mixc(color, a), width=6)
 
 
 def fmt_num(v, decimals=0):
@@ -160,6 +183,7 @@ def k_number(img, d, sp, s, t, cues):
         m = Image.new("L", (W // 2, H // 2), 0)
         ImageDraw.Draw(m).text((W / 4, 430), final, font=font(FX, max(10, int(f.size * sc / 2))), fill=int(150 * a), anchor="mm")
         d.text((W / 2, 860), txt, font=font(FX, max(10, int(f.size * sc))), fill=mixc(c, a), anchor="mm")
+    burst(d, W / 2, 860, t - (t0 + dur_c), c, r0=200, r1=480)
     lab = sp.get("label")
     if lab:
         q = ease((t - t0 - 0.35) / 0.35)
@@ -274,6 +298,7 @@ def k_percent(img, d, sp, s, t, cues):
         d.arc((cx - R, cy - R, cx + R, cy + R), -90, -90 + 360 * v / 100 * p, fill=c, width=wd)
         dec = int(sp.get("decimals", 0))
         d.text((cx, cy), f"{fmt_num(v * p, dec)}%", font=font(FX, 130), fill=WHT, anchor="mm")
+        burst(d, cx, cy, t - (t0 + dur_c), c, r0=R + 30, r1=R + 170)
     lab = sp.get("label")
     if lab:
         q = ease((t - t0 - 0.4) / 0.35)
@@ -346,12 +371,15 @@ def k_character(img, d, sp, s, t, cues):
     specs = [(sp.get("who", "ashu"), sp.get("mood", "explain"), sp.get("prop", ""), sp.get("say"))]
     if two:
         specs.append((sp.get("who2"), sp.get("mood2", "explain"), sp.get("prop2", ""), sp.get("say2")))
-    scale = 29 if two else 33
+    tl = t - s
+    scale = (29 if two else 33) * (1 + 0.10 * eout(tl / 3.0))
     for i, ((who, mood, prop, say), (cx, by)) in enumerate(zip(specs, spots)):
-        slide = (1 - a) * (220 if i == 0 else -220) * (1 if two else 0)
-        rise = (1 - a) * 120
+        slide = (1 - a) * (260 if i == 0 else -260) * (1 if two else 0)
+        q = tl / 0.42
+        rise = -420 * (1 - q) ** 2 if q < 1 else -18 * math.sin(min(1.0, (q - 1) * 2.2) * math.pi) * math.exp(-(q - 1))
+        rise = rise + (0 if q >= 1 else 0)
         voxel.platform(arr, cx + slide, by + 10, rx=200 if not two else 160, color=col(sp.get("color"), "green"), a=a)
-        yaw = (0.35 if i == 0 else -0.35) if two else 0.28 * math.sin((t - s) * 0.8)
+        yaw = ((0.35 if i == 0 else -0.35) + 0.25 * math.sin(tl * 0.9)) if two else (-0.55 + 1.1 * eio(tl / 3.2)) + 0.12 * math.sin(tl * 2.1)
         voxel.draw(arr, who, mood, prop, t=t - s, cx=cx + slide, base_y=by + rise, scale=scale, yaw=yaw, ph=i * 1.7, alpha=a)
     img2 = Image.fromarray(arr); d2 = ImageDraw.Draw(img2)
     for i, ((who, mood, prop, say), (cx, by)) in enumerate(zip(specs, spots)):
@@ -476,7 +504,7 @@ def k_stack(img, d, sp, s, t, cues):
         if shown:
             drop = (1 - eout(((t - ti) * nb / 0.9) % 1)) * 3 if shown < nb else 0
             tops.append((xs[i], shown * 1.05 + 1.2, st, ti, shown == nb))
-    SC = 32; YAW = 0.22
+    SC = 32 * (1 + 0.08 * eout((t - s) / 3.0)); YAW = -0.45 + 0.9 * eio((t - s) / 3.5)
     voxel.draw_boxes(arr, boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
     pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
     for i, st in enumerate(stacks):

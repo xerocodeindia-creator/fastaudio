@@ -3,7 +3,7 @@ dropping pins with labels and animated arcs. India uses India's official outline
 import json, math, os
 import numpy as np, cv2
 from PIL import Image, ImageDraw
-from .render import W, H, font, FB, FX, FS, ease, eout
+from .render import W, H, font, FB, FX, FS, ease, eout, eio
 
 GEO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "geo")
 _W = _S = None
@@ -136,10 +136,22 @@ class Scene:
         a = np.asarray(a, np.float32)
         return np.stack([(a[..., 0] - self.c[0]) * self.kx * self.s, -(a[..., 1] - self.c[1]) * self.s], -1)
 
+    def focus(self):
+        if not hasattr(self, "_f"):
+            pts = []
+            for it in self.sp.get("highlight", []) + self.sp.get("pins", []):
+                _, _, ll = find(it.get("name") or it.get("place"))
+                if ll:
+                    pts.append(ll)
+            self._f = self.flat(np.array(pts, np.float32)).mean(0) if pts else np.zeros(2, np.float32)
+        return self._f
+
     def M(self, t, s):
-        z = 1.0 + 0.06 * eout((t - s) / 6.0)
-        tilt = 0.30
-        src = np.float32([[-500, -500], [500, -500], [500, 500], [-500, 500]])
+        p = eio((t - s) / 3.2)
+        z = 0.92 + 0.38 * p
+        fx, fy = self.focus() * 0.55 * p
+        tilt = 0.18 + 0.16 * p
+        src = np.float32([[-500 + fx, -500 + fy], [500 + fx, -500 + fy], [500 + fx, 500 + fy], [-500 + fx, 500 + fy]])
         cy = 900
         top_w, bot_w = 500 * (1 - tilt) * z, 500 * (1 + tilt * 0.25) * z
         dst = np.float32([[W / 2 - top_w, cy - 400 * z], [W / 2 + top_w, cy - 400 * z], [W / 2 + bot_w, cy + 430 * z], [W / 2 - bot_w, cy + 430 * z]])
