@@ -9,7 +9,7 @@ DATA = os.environ.get("DATA_DIR", "/data")
 CACHE = os.path.join(DATA, "webimg")
 API = "https://commons.wikimedia.org/w/api.php"
 UA = {"User-Agent": "ReelStudio/1.0 (reels.thetask.tech; ashuclaud@gmail.com)"}
-OK_HOSTS = ("upload.wikimedia.org", "commons.wikimedia.org", "en.wikipedia.org")
+OK_HOSTS = ("upload.wikimedia.org", "thumb.wikimedia.org", "commons.wikimedia.org", "en.wikipedia.org")
 WIKI = "https://en.wikipedia.org/w/api.php"
 
 
@@ -62,13 +62,13 @@ def _search(q, base=API):
     return hits[0] if hits else None
 
 
-def resolve(ref, width=900):
+def resolve(ref, width=960):
     """ref -> {"path", "credit", "title"} or None. Cached on disk."""
     if not ref:
         return None
     ref = str(ref).strip()
     os.makedirs(CACHE, exist_ok=True)
-    key = hashlib.sha1(f"v3|{ref}|{width}".encode()).hexdigest()[:16]
+    key = hashlib.sha1(f"v4|{ref}|{width}".encode()).hexdigest()[:16]
     meta = os.path.join(CACHE, key + ".json")
     if os.path.exists(meta):
         m = json.load(open(meta))
