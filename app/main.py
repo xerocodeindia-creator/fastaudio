@@ -159,7 +159,7 @@ def channels(_=Depends(user_or_api)):
 
 
 @app.post("/api/channels")
-async def save_channel(request: Request, _=Depends(user)):
+async def save_channel(request: Request, _=Depends(user_or_api)):
     b = await request.json()
     slug = "".join(c for c in b.get("slug", "").lower() if c.isalnum() or c in "-_")
     if not slug:
