@@ -13,7 +13,7 @@ main{max-width:980px;margin:0 auto;padding:16px max(14px,env(safe-area-inset-lef
 h2{font-size:20px;margin:0 0 12px}h3{font-size:15px;margin:0 0 8px;color:var(--mut);text-transform:uppercase;letter-spacing:.06em}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .btn{background:var(--acc);color:#04140a;border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer}
-.btn.sec{background:var(--card2);color:var(--ink);border:1px solid var(--line)}.btn.sm{padding:5px 10px;font-size:13px}
+.btn.ok{background:#1db954;color:#fff}.btn.sec{background:var(--card2);color:var(--ink);border:1px solid var(--line)}.btn.sm{padding:5px 10px;font-size:13px}
 .btn:disabled{opacity:.45;cursor:default}
 input,select,textarea{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%}
 textarea{min-height:120px;resize:vertical;font-family:ui-monospace,Menlo,monospace;font-size:13px}
@@ -108,19 +108,28 @@ async function scripts(){const M=$('#main');M.innerHTML='<p class="msg">Load ho 
  if(chs.some(c=>c.active&&!/^[A-Za-z0-9]{16,40}$/.test(c.voice_id||'')))warn.push('kisi channel ki aawaz list se nahi chuni');
  const groups={};shown.forEach(s=>(groups[s.day]=groups[s.day]||[]).push(s));
  M.innerHTML=`${LS.get('helpHidden',false)?'':`<div class="card help"><div class="row" style="justify-content:space-between"><h2>Kaise kaam karta hai</h2><button class="btn sec sm" id="hideHelp">Samajh gaya</button></div>
-  <ol class="howto"><li><b>Script roz apne aap aati hai</b><span>Har subah nayi scripts yahan aa jaati hain.</span></li><li><b>Images banao</b><span>Script kholo, prompt copy karke Google Flow mein images banao.</span></li><li><b>Images upload karo</b><span>Saari images ek saath daalo. Aawaz aur video website khud banayegi.</span></li><li><b>Video download karo</b><span>Pehle chhota preview, theek lage to HD video.</span></li></ol></div>`}
+  <ol class="howto"><li><b>Roz subah naye topic aate hain</b><span>Har topic ke neeche buttons hain.</span></li><li><b>Pasand aaya to ✅ Ye banao</b><span>Nahi pasand to ✕ Skip. Sirf chune hue topic ki video banegi.</span></li><li><b>Video apne aap banegi</b><span>2-3 minute mein "Video ready" mein mil jaayegi.</span></li><li><b>Image wali scripts</b><span>Unko kholo, Google Flow se images banake upload karo.</span></li></ol></div>`}
  ${warn.length?`<div class="card warnbox"><b>Video banane se pehle:</b> ${warn.join(' aur ')}. <button class="btn sm" id="fixW">Abhi theek karo</button></div>`:''}
  <div class="tabs">${chs.length>1?`<button data-c="" class="${chFilter?'':'on'}">Sab channel</button>`:''}${chs.map(c=>`<button data-c="${esc(c.slug)}" class="${chFilter===c.slug||chs.length===1?'on':''}">${esc(c.name)} <small>${live.filter(s=>s.channel===c.slug&&!['video','approved','posted'].includes(s.status)).length}</small></button>`).join('')}</div>
  <div class="seg wide">${Object.entries(F).map(([k,[t,f]])=>`<button data-f="${k}" class="${stFilter===k?'on':''}">${t} (${inCh.filter(f).length})</button>`).join('')}</div>
  ${shown.length?'':`<div class="card msg">${stFilter==='todo'?'Sab ho gaya! Nayi scripts kal subah aayengi.':'Yahan abhi kuch nahi.'}</div>`}
  ${Object.entries(groups).map(([d,arr])=>`<h3 class="dh">${esc(dayLabel(d))} · ${arr.length} script</h3><div class="list">${arr.map(s=>{const st=STEP[s.status]||STEP.new;const nx=(!s.images&&s.status==='new')?'Video banao →':st.next;
+  const pick=!s.images&&!['video','approved','posted'].includes(s.status);const J=s.job||{};const busy=['queued','running'].includes(J.status);
+  if(pick)return `<div class="item topic" data-id="${s.id}"><div class="t">${esc(s.title)}</div>${s.topic?`<div class="m">${esc(s.topic)}</div>`:''}
+  ${busy?`<div class="m" style="color:var(--acc);font-weight:700;margin-top:8px">⏳ Video ban raha hai ${J.status==='running'?Math.round((J.progress||0)*100)+'%':'(line mein)'}</div>`:
+   `${J.status==='error'?`<div class="m" style="color:#f66;margin-top:6px">Pichli baar fail: ${esc(J.error)}</div>`:''}<div class="row" style="gap:8px;margin-top:10px"><button class="btn sm ok" data-make="${s.id}">✅ Ye banao</button><button class="btn sec sm" data-skip="${s.id}">✕ Skip</button><button class="btn sec sm" data-open="${s.id}">Script dekho</button></div>`}</div>`;
   return `<div class="item" data-id="${s.id}"><div class="t">${esc(s.title)}</div><div class="m">${chs.length>1&&!chFilter?esc((chs.find(c=>c.slug===s.channel)||{}).name||s.channel)+' · ':''}${s.images?s.images+' images':'📊 Infographic'}${s.target_seconds?' · '+s.target_seconds+' sec':''}</div>
   <div class="row" style="justify-content:space-between;margin-top:8px">${dots(st.n)}<span class="go">${nx}</span></div></div>`}).join('')}</div>`).join('')}`;
  if($('#hideHelp'))$('#hideHelp').onclick=()=>{LS.set('helpHidden',true);scripts()};
  if($('#fixW'))$('#fixW').onclick=()=>go('settings');
  M.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{chFilter=b.dataset.c;scripts()});
  M.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{stFilter=b.dataset.f;scripts()});
- M.querySelectorAll('.item').forEach(i=>i.onclick=()=>go('detail',+i.dataset.id))}
+ M.querySelectorAll('.item:not(.topic)').forEach(i=>i.onclick=()=>go('detail',+i.dataset.id));
+ M.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>go('detail',+b.dataset.open));
+ M.querySelectorAll('[data-skip]').forEach(b=>b.onclick=async()=>{b.disabled=true;await api('/api/scripts/'+b.dataset.skip,{method:'DELETE'});scripts()});
+ M.querySelectorAll('[data-make]').forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent='Bhej raha hoon...';const f=new FormData();f.append('kind','final');
+  try{await api('/api/scripts/'+b.dataset.make+'/render',{method:'POST',body:f})}catch(e){alert(e.message||e)}scripts()});
+ clearTimeout(window._lt);if(shown.some(s=>s.job&&['queued','running'].includes(s.job.status)))window._lt=setTimeout(()=>{if(view==='scripts')scripts()},8000)}
 
 // ---------- browser zip (store) ----------
 function crcTable(){const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t}const CRC=crcTable();

@@ -191,11 +191,13 @@ def del_channel(slug: str, _=Depends(user)):
 
 
 # ---------- scripts ----------
-def _summary(r):
+def _summary(r, jobs=None):
     d = json.loads(r["data"])
     imgs = len([s for s in d.get("scenes", []) if s.get("kind", "image") == "image"])
     return {"id": r["id"], "channel": r["channel"], "title": r["title"], "day": r["day"], "status": r["status"],
-            "created": r["created"], "images": imgs, "target_seconds": d.get("target_seconds")}
+            "created": r["created"], "images": imgs, "target_seconds": d.get("target_seconds"),
+            "topic": d.get("topic", ""), "hook": (d.get("post") or {}).get("cover_text", ""),
+            "job": (jobs or {}).get(r["id"])}
 
 
 @app.get("/api/scripts")
@@ -206,7 +208,10 @@ def list_scripts(channel: str = "", status: str = "", _=Depends(user_or_api)):
     if status:
         sql += " and status=?"; args.append(status)
     sql += " order by id desc limit 300"
-    return [_summary(r) for r in db.q(sql, args)]
+    jobs = {}
+    for j in db.q("select script_id,status,stage,progress,error,kind from jobs where id in (select max(id) from jobs where kind='final' group by script_id)"):
+        jobs[j["script_id"]] = {"status": j["status"], "progress": j["progress"], "error": (j["error"] or "")[:200]}
+    return [_summary(r, jobs) for r in db.q(sql, args)]
 
 
 @app.get("/api/recent_titles")
