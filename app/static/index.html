@@ -98,7 +98,7 @@ function dayLabel(d){const t=new Date(Date.now()+5.5*3600e3).toISOString().slice
 // ---------- scripts (home) ----------
 let stFilter='todo';
 async function scripts(){const M=$('#main');M.innerHTML='<p class="msg">Load ho raha hai...</p>';
- const [list,chs0,set]=await Promise.all([api('/api/scripts'),api('/api/channels'),api('/api/settings')]);
+ const [list,chs0,set,reqs]=await Promise.all([api('/api/scripts'),api('/api/channels'),api('/api/settings'),api('/api/topic_requests?status=pending').catch(()=>[])]);
  const chs=chs0.filter(c=>c.active);
  const live=list.filter(s=>s.status!=='archived'&&!s.images&&chs.some(c=>c.slug===s.channel));
  if(chFilter&&!chs.some(c=>c.slug===chFilter))chFilter='';
@@ -111,6 +111,9 @@ async function scripts(){const M=$('#main');M.innerHTML='<p class="msg">Load ho 
  M.innerHTML=`${LS.get('helpHidden',false)?'':`<div class="card help"><div class="row" style="justify-content:space-between"><h2>Kaise kaam karta hai</h2><button class="btn sec sm" id="hideHelp">Samajh gaya</button></div>
   <ol class="howto"><li><b>Roz subah naye topic aate hain</b><span>Har topic ke neeche buttons hain.</span></li><li><b>Pasand aaya to ✅ Ye banao</b><span>Nahi pasand to ✕ Skip. Sirf chune hue topic ki video banegi.</span></li><li><b>Video apne aap banegi</b><span>2-3 minute mein "Video ready" mein mil jaayegi.</span></li><li><b>Download karke post karo</b><span>Video kholo, HD download karo.</span></li></ol></div>`}
  ${warn.length?`<div class="card warnbox"><b>Video banane se pehle:</b> ${warn.join(' aur ')}. <button class="btn sm" id="fixW">Abhi theek karo</button></div>`:''}
+ <div class="card"><h2 style="margin:0 0 6px">Apna topic do</h2><p class="m" style="margin:0 0 10px">Jo topic chahiye likho. Agli subah uski script yahan aa jaayegi.</p>
+  <div class="row" style="gap:8px"><input id="reqIn" placeholder="Jaise: Ola Electric kyun fail hua" style="flex:1"><button class="btn sm" id="reqAdd">Add</button></div>
+  ${reqs.length?`<div style="margin-top:10px">${reqs.map(r=>`<div class="row" style="justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><span>⏳ ${esc(r.text)}</span><button class="btn sec sm" data-rdel="${r.id}">✕</button></div>`).join('')}</div>`:''}</div>
  <div class="tabs">${chs.length>1?`<button data-c="" class="${chFilter?'':'on'}">Sab channel</button>`:''}${chs.map(c=>`<button data-c="${esc(c.slug)}" class="${chFilter===c.slug||chs.length===1?'on':''}">${esc(c.name)} <small>${live.filter(s=>s.channel===c.slug&&!['video','approved','posted'].includes(s.status)).length}</small></button>`).join('')}</div>
  <div class="seg wide">${Object.entries(F).map(([k,[t,f]])=>`<button data-f="${k}" class="${stFilter===k?'on':''}">${t} (${inCh.filter(f).length})</button>`).join('')}</div>
  ${shown.length?'':`<div class="card msg">${stFilter==='todo'?'Sab ho gaya! Nayi scripts kal subah aayengi.':'Yahan abhi kuch nahi.'}</div>`}
@@ -126,6 +129,9 @@ async function scripts(){const M=$('#main');M.innerHTML='<p class="msg">Load ho 
  M.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{chFilter=b.dataset.c;scripts()});
  M.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{stFilter=b.dataset.f;scripts()});
  M.querySelectorAll('.item:not(.topic)').forEach(i=>i.onclick=()=>go('detail',+i.dataset.id));
+ $('#reqAdd').onclick=async()=>{const v=$('#reqIn').value.trim();if(v.length<3)return;try{await api('/api/topic_requests',{method:'POST',body:JSON.stringify({text:v,channel:chs[0]?chs[0].slug:'finance'})});toast('Topic add ho gaya');scripts()}catch(e){alert(e.message)}};
+ $('#reqIn').onkeydown=e=>{if(e.key==='Enter')$('#reqAdd').click()};
+ M.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=async()=>{await api('/api/topic_requests/'+b.dataset.rdel,{method:'DELETE'});scripts()});
  M.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>go('detail',+b.dataset.open));
  M.querySelectorAll('[data-skip]').forEach(b=>b.onclick=async()=>{b.disabled=true;await api('/api/scripts/'+b.dataset.skip,{method:'DELETE'});scripts()});
  M.querySelectorAll('[data-make]').forEach(b=>b.onclick=async()=>{b.disabled=true;b.textContent='Bhej raha hoon...';const f=new FormData();f.append('kind','final');

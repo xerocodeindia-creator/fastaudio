@@ -14,6 +14,8 @@ create table if not exists scripts(id integer primary key autoincrement, channel
   day text, status text default 'new', data text);
 create table if not exists jobs(id integer primary key autoincrement, script_id integer, kind text, status text,
   stage text, progress real default 0, error text, created real, finished real, video text, voice_mp3 text, zip text);
+create table if not exists topic_requests(id integer primary key autoincrement, channel text default 'finance', text text,
+  created real, status text default 'pending', script_id integer);
 """
 with _lock:
     _conn.executescript(SCHEMA); _conn.commit()

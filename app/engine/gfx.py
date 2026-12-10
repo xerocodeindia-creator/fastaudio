@@ -8,7 +8,7 @@ import numpy as np, cv2
 from PIL import Image, ImageDraw
 from .render import W, H, font, FB, FX, FS, ease, eout, eio
 
-KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map", "impact", "stack", "cta")
+KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map", "impact", "stack", "cta", "logo", "versus", "photo")
 BG = (11, 11, 11)
 WHT = (245, 245, 245); GRY = (150, 156, 166); DIM = (70, 72, 78); CARD = (22, 23, 26); PILL = (40, 40, 42)
 COL = {"green": (34, 197, 120), "red": (255, 77, 94), "gold": (255, 194, 75), "grey": (154, 163, 175),
@@ -631,20 +631,175 @@ def k_map(img, d, sp, s, t, cues):
     return map3d.frame(sp, s, t, cues, _MAPS[key])
 
 
-DRAW = {"cta": k_cta, "impact": k_impact, "stack": k_stack, "character": k_character, "map": k_map, "headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list}
+# ---------- real logos / photos (Wikimedia Commons, see webimg.py) ----------
+_PICS = {}
+
+
+def _pic(ref):
+    if not ref:
+        return None
+    if ref not in _PICS:
+        from . import webimg
+        m = webimg.resolve(ref)
+        im = None
+        if m:
+            try:
+                im = Image.open(m["path"]).convert("RGBA")
+            except Exception:  # noqa: BLE001
+                im = None
+        _PICS[ref] = im
+    return _PICS[ref]
+
+
+def _logo_ref(sp):
+    return sp.get("logo") or sp.get("img") or (f"search:{sp['name']} logo" if sp.get("name") else None)
+
+
+def _rounded_mask(w, h, r):
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), r, fill=255)
+    return m
+
+
+def _logo_card(pic, name, w, h, accent):
+    """White card with the logo fitted inside (or the name, if no logo was found)."""
+    card = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    cd = ImageDraw.Draw(card)
+    cd.rounded_rectangle((0, 0, w - 1, h - 1), int(min(w, h) * 0.12), fill=(250, 250, 250, 255), outline=accent + (255,), width=6)
+    pad = int(min(w, h) * 0.14)
+    if pic is not None:
+        lw, lh = w - 2 * pad, h - 2 * pad
+        sc = min(lw / pic.width, lh / pic.height)
+        lg = pic.resize((max(1, int(pic.width * sc)), max(1, int(pic.height * sc))), Image.LANCZOS)
+        card.alpha_composite(lg, ((w - lg.width) // 2, (h - lg.height) // 2))
+    else:
+        nm = str(name or "?")
+        f = fit_font(cd, nm, FX, int(h * 0.22), w - 2 * pad, 30)
+        cd.text((w / 2, h / 2), nm, font=f, fill=(20, 20, 20), anchor="mm")
+    return card
+
+
+def _place(img, card, cx, cy, p, rot=0.0):
+    """Pop-in (scale from 0.6, overshoot) + small tilt, alpha-composited at centre."""
+    if p <= 0:
+        return
+    sc = 0.6 + 0.4 * eout(p) + 0.06 * math.sin(min(p, 1) * math.pi)
+    c = card.resize((max(1, int(card.width * sc)), max(1, int(card.height * sc))), Image.LANCZOS)
+    if abs(rot) > 0.05:
+        c = c.rotate(rot, resample=Image.BICUBIC, expand=True)
+    if p < 1:
+        a = c.getchannel("A").point(lambda v: int(v * min(1, p * 1.6)))
+        c.putalpha(a)
+    base = img if img.mode == "RGBA" else None
+    if base is None:
+        img.paste(c, (int(cx - c.width / 2), int(cy - c.height / 2)), c)
+    else:
+        base.alpha_composite(c, (int(cx - c.width / 2), int(cy - c.height / 2)))
+
+
+def _shadow(d, cx, cy, w, h, p):
+    if p > 0:
+        d.ellipse((cx - w * 0.42, cy + h * 0.52, cx + w * 0.42, cy + h * 0.52 + 46), fill=mixc((34, 34, 38), p * 0.8))
+
+
+def k_logo(img, d, sp, s, t, cues):
+    title_pill(d, sp.get("title"), t, s)
+    t0 = cues[0] if cues else s + 0.1
+    t0 = min(t0, s + 0.25)
+    c = col(sp.get("color"), "gold")
+    p = (t - t0) / 0.45
+    bob = 10 * math.sin((t - s) * 2.2)
+    rot = 4 * math.sin((t - s) * 1.3) * min(1, max(0, p))
+    card = _logo_card(_pic(_logo_ref(sp)), sp.get("name"), 600, 600, c)
+    _shadow(d, W / 2, 840, 600, 600, min(1, max(0, p)))
+    burst(d, W / 2, 840, t - t0 - 0.4, c, r0=330, r1=520)
+    _place(img, card, W / 2, 840 + bob, p, rot)
+    lab = sp.get("label")
+    if lab:
+        q = ease((t - t0 - 0.4) / 0.35)
+        d.text((W / 2, 1210), lab, font=fit_font(d, lab, FB, 52, 920), fill=mixc(WHT, q), anchor="mm")
+    return img
+
+
+def k_versus(img, d, sp, s, t, cues):
+    title_pill(d, sp.get("title"), t, s)
+    L, R = sp.get("left", {}), sp.get("right", {})
+    tl = s + 0.08
+    tr = max(cues[1] if len(cues) > 1 else tl + 0.6, tl + 0.35)
+    for side, x0, tt, dirn in ((L, 285, tl, -1), (R, 795, tr, 1)):
+        p = (t - tt) / 0.4
+        if p <= 0:
+            continue
+        c = col(side.get("color"), "grey")
+        slide = 260 * (1 - eout(min(1, p))) * dirn
+        bob = 8 * math.sin((t - s) * 2.0 + x0)
+        card = _logo_card(_pic(_logo_ref(side)), side.get("name"), 400, 400, c)
+        _place(img, card, x0 + slide, 820 + bob, p, -3 * dirn * min(1, p))
+        q = ease((t - tt - 0.3) / 0.3)
+        nm = side.get("name")
+        if nm:
+            d.text((x0, 1070), str(nm), font=fit_font(d, str(nm), FB, 46, 440), fill=mixc(WHT, q), anchor="mm")
+        disp = side.get("display")
+        if disp:
+            d.text((x0, 1150), str(disp), font=fit_font(d, str(disp), FX, 70, 440, 34), fill=mixc(c, q), anchor="mm")
+    p = ease((t - tr - 0.15) / 0.3)
+    if p > 0:
+        r = 62 * (0.5 + 0.5 * eout((t - tr - 0.15) / 0.3))
+        d.ellipse((W / 2 - r, 820 - r, W / 2 + r, 820 + r), fill=mixc(COL["red"], p), outline=BG, width=8)
+        d.text((W / 2, 820), str(sp.get("vs", "VS")), font=font(FX, 44), fill=mixc(WHT, p), anchor="mm")
+        burst(d, W / 2, 820, t - tr - 0.15, COL["red"], r0=80, r1=260)
+    takeaway(d, sp.get("takeaway"), t, tr + 0.7)
+    return img
+
+
+def k_photo(img, d, sp, s, t, cues):
+    title_pill(d, sp.get("title"), t, s)
+    t0 = min(cues[0] if cues else s + 0.1, s + 0.2)
+    pic = _pic(sp.get("img") or sp.get("logo"))
+    c = col(sp.get("color"), "gold")
+    fw, fh = 900, 680
+    p = (t - t0) / 0.4
+    if pic is None:
+        return k_logo(img, d, {**sp, "logo": None, "img": None}, s, t, cues)
+    z = 1.0 + 0.10 * min(1, max(0, (t - t0) / 3.0))
+    sc = max(fw / pic.width, fh / pic.height) * z
+    big = pic.convert("RGB").resize((max(fw, int(pic.width * sc)), max(fh, int(pic.height * sc))), Image.LANCZOS)
+    dx = int((big.width - fw) * (0.5 + 0.3 * math.sin((t - s) * 0.5)))
+    dy = int((big.height - fh) / 2)
+    crop = big.crop((dx, dy, dx + fw, dy + fh)).convert("RGBA")
+    crop.putalpha(_rounded_mask(fw, fh, 40))
+    frame_ = Image.new("RGBA", (fw + 16, fh + 16), (0, 0, 0, 0))
+    ImageDraw.Draw(frame_).rounded_rectangle((0, 0, fw + 15, fh + 15), 46, fill=c + (255,))
+    frame_.alpha_composite(crop, (8, 8))
+    _place(img, frame_, W / 2, 830, p, 2.0 * math.sin((t - s) * 0.9) * min(1, max(0, p)))
+    lab = sp.get("label")
+    if lab:
+        q = ease((t - t0 - 0.35) / 0.35)
+        f = fit_font(d, lab, FB, 48, 860); tw = d.textlength(lab, font=f)
+        d.rounded_rectangle((W / 2 - tw / 2 - 30, 1215 - 38, W / 2 + tw / 2 + 30, 1215 + 38), 38, fill=mixc(PILL, q))
+        d.text((W / 2, 1215), lab, font=f, fill=mixc(WHT, q), anchor="mm")
+    return img
+
+
+DRAW = {"cta": k_cta, "impact": k_impact, "stack": k_stack, "character": k_character, "map": k_map, "headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list, "logo": k_logo, "versus": k_versus, "photo": k_photo}
 
 
 def frame(kind, spec, s, t, cues):
     if kind == "map":
         return k_map(None, None, spec, s, t, cues)
-    img = Image.fromarray(bg(t)); d = ImageDraw.Draw(img)
+    img = Image.fromarray(bg(t))
+    if kind in ("logo", "versus", "photo"):
+        img = img.convert("RGBA")
+    d = ImageDraw.Draw(img)
     out = DRAW[kind](img, d, spec, s, t, cues)
+    if isinstance(out, Image.Image) and out.mode == "RGBA":
+        out = out.convert("RGB")
     return np.array(out) if isinstance(out, Image.Image) else out
 
 
 def cue_words(kind, spec):
     """Which spoken words trigger each element (None = automatic stagger)."""
-    if kind == "compare":
+    if kind in ("compare", "versus"):
         return [spec.get("left", {}).get("word"), spec.get("right", {}).get("word")]
     if kind == "list":
         return [(it.get("word") if isinstance(it, dict) else None) for it in spec.get("items", [])[:5]]

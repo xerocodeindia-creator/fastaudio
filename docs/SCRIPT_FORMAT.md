@@ -64,3 +64,24 @@ Each scene: `{"text": "<spoken words of this scene>", "kind": "<kind>", "gfx": {
 Mix for a 30-40 s infographic reel: about 1 map and 1-2 character scenes when the story allows, the rest data graphics. The hook scene may be a `character` (shock + bubble) or a `map` instead of a headline when that makes it stronger.
 Colours: `green` (badhna/fayda), `red` (girna/nuksaan/galti), `gold` (highlight), `grey` (neutral/purana), `blue`, `white`.
 At least 3 data scenes (`number`, `compare`, `line`, `percent`, `info`) per reel. `punch_words`, `caption_replacements`, `post`, `facts` as usual; `fx` is ignored.
+
+### Real logos and photos (business case studies)
+
+When a script names a real company or product (Meesho, Flipkart, Ola, Xiaomi, Campa Cola...), show the REAL logo, not a made-up one. The website downloads it from **Wikimedia Commons only** and adds the credit line to the post caption by itself.
+
+Name the image as a Commons file title (best, check it exists first with
+`https://commons.wikimedia.org/w/api.php?action=query&titles=File:<name>&prop=imageinfo&format=json`)
+or as a search (`"search:Meesho logo"`). If nothing is found the card shows the name in big letters instead, so the video still works.
+
+```json
+{"text":"Meesho ne seedha Flipkart ko challenge kiya", "kind":"versus", "gfx":{"title":"Kaun jeetega?",
+  "left":{"name":"Meesho","logo":"search:Meesho logo","display":"0% commission","color":"green","word":"Meesho"},
+  "right":{"name":"Flipkart","logo":"search:Flipkart logo","display":"Big Billion","color":"blue","word":"Flipkart"}}}
+{"text":"Ye hai Ola Electric", "kind":"logo", "gfx":{"name":"Ola Electric","logo":"search:Ola Electric logo","label":"2017 se","color":"gold","word":"Ola"}}
+{"text":"Ola S1 Pro scooter launch hua", "kind":"photo", "gfx":{"img":"search:Ola S1 Pro","label":"Ola S1 Pro","word":"scooter"}}
+```
+
+- `logo`: one big logo card that pops in and floats. `versus`: two logos face off with a VS badge (counts as a data scene when `display` holds numbers). `photo`: a real product / building / place photo with slow zoom.
+- NEVER use `photo` for a real person's face (no Ambani, no Bhavish Aggarwal photos). Show people as voxel `character` scenes with a name `say` bubble instead.
+- No images from news sites, Google or Instagram: only Wikimedia Commons.
+- Case-study scripts: use 2-4 logo/versus/photo scenes, still mixed with data scenes, characters and the `impact` hook.

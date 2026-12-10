@@ -239,7 +239,7 @@ def _validate(d):
         pipeline.check_script(d)
     except pipeline.JobError as e:
         raise HTTPException(400, str(e))
-    DATA = ("info", "number", "compare", "line", "percent")
+    DATA = ("info", "number", "compare", "line", "percent", "versus")
     if not any(x.get("kind") in DATA for x in d.get("scenes", [])):
         raise HTTPException(400, "Kam se kam 1 infographic scene chahiye (info bar chart, number, compare, line ya percent)")
     from .engine import gfx
@@ -260,13 +260,55 @@ async def add_scripts(request: Request, who=Depends(user_or_api)):
     b = await request.json()
     items = b if isinstance(b, list) else [b]
     ids = []
+    warnings = []
     for d in items:
         _validate(d)
+        try:
+            from .engine import webimg
+            from starlette.concurrency import run_in_threadpool
+            credits, missing = await run_in_threadpool(webimg.prepare, d)
+            if credits:
+                post = d.setdefault("post", {})
+                post["credits"] = credits
+                line = "Image credits: " + "; ".join(credits)
+                if line not in post.get("caption", ""):
+                    post["caption"] = (post.get("caption", "") + "\n\n" + line).strip()
+            if missing:
+                warnings.append(f"{d['title']}: ye images nahi mili (naam/logo card dikhega): {', '.join(missing)}")
+        except Exception as e:  # noqa: BLE001
+            warnings.append(f"images check nahi ho paaya: {e}")
         sid = db.ex("insert into scripts(channel,title,created,day,status,data) values(?,?,?,?,?,?)",
                     (d["channel"], d["title"], time.time(), d.get("day") or (datetime.datetime.utcnow() + datetime.timedelta(hours=5, minutes=30)).date().isoformat(), "new", json.dumps(d, ensure_ascii=False)))
         ids.append(sid)
+        if d.get("request_id"):
+            db.ex("update topic_requests set status='used', script_id=? where id=?", (sid, int(d["request_id"])))
         _auto_render(sid, d)
-    return {"ok": True, "ids": ids}
+    return {"ok": True, "ids": ids, "warnings": warnings}
+
+
+# ---------- topics Ashish asks for ----------
+@app.get("/api/topic_requests")
+def topic_requests(status: str = "", _=Depends(user_or_api)):
+    sql, args = "select * from topic_requests", []
+    if status:
+        sql += " where status=?"; args.append(status)
+    return [dict(r) for r in db.q(sql + " order by id desc limit 100", args)]
+
+
+@app.post("/api/topic_requests")
+async def add_topic_request(request: Request, _=Depends(user_or_api)):
+    b = await request.json()
+    txt = str(b.get("text", "")).strip()[:300]
+    if len(txt) < 3:
+        raise HTTPException(400, "Topic likho")
+    rid = db.ex("insert into topic_requests(channel,text,created,status) values(?,?,?,?)",
+                (b.get("channel") or "finance", txt, time.time(), "pending"))
+    return {"ok": True, "id": rid}
+
+
+@app.delete("/api/topic_requests/{rid}")
+def del_topic_request(rid: int, _=Depends(user_or_api)):
+    db.ex("delete from topic_requests where id=? and status='pending'", (rid,)); return {"ok": True}
 
 
 def _auto_render(sid, d):
