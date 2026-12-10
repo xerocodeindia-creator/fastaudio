@@ -109,7 +109,7 @@ async function scripts(){const M=$('#main');M.innerHTML='<p class="msg">Load ho 
  if(chs.some(c=>c.active&&!/^[A-Za-z0-9]{16,40}$/.test(c.voice_id||'')))warn.push('kisi channel ki aawaz list se nahi chuni');
  const groups={};shown.forEach(s=>(groups[s.day]=groups[s.day]||[]).push(s));
  M.innerHTML=`${LS.get('helpHidden',false)?'':`<div class="card help"><div class="row" style="justify-content:space-between"><h2>Kaise kaam karta hai</h2><button class="btn sec sm" id="hideHelp">Samajh gaya</button></div>
-  <ol class="howto"><li><b>Roz subah naye topic aate hain</b><span>Har topic ke neeche buttons hain.</span></li><li><b>Pasand aaya to ✅ Ye banao</b><span>Nahi pasand to ✕ Skip. Sirf chune hue topic ki video banegi.</span></li><li><b>Video apne aap banegi</b><span>2-3 minute mein "Video ready" mein mil jaayegi.</span></li><li><b>Download karke post karo</b><span>Video kholo, HD download karo.</span></li></ol></div>`}
+  <ol class="howto"><li><b>Roz subah naye topic aate hain</b><span>Har topic ke neeche buttons hain.</span></li><li><b>Pasand aaya to ✅ Ye banao</b><span>Nahi pasand to ✕ Skip. Sirf chune hue topic ki video banegi.</span></li><li><b>Video apne aap banegi</b><span>2-3 minute mein "Video ready" mein mil jaayegi.</span></li><li><b>Instagram par bhejo</b><span>Video kholo → 📲 Abhi post karo, ya Settings mein auto-post on karo.</span></li></ol></div>`}
  ${warn.length?`<div class="card warnbox"><b>Video banane se pehle:</b> ${warn.join(' aur ')}. <button class="btn sm" id="fixW">Abhi theek karo</button></div>`:''}
  <div class="card"><h2 style="margin:0 0 6px">Apna topic do</h2><p class="m" style="margin:0 0 10px">Jo topic chahiye likho. Agli subah uski script yahan aa jaayegi.</p>
   <div class="row" style="gap:8px"><input id="reqIn" placeholder="Jaise: Ola Electric kyun fail hua" style="flex:1"><button class="btn sm" id="reqAdd">Add</button></div>
@@ -180,7 +180,9 @@ async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+i
   <details class="edit" id="edBox" style="margin-top:14px"><summary><b>✏️ Kisi scene mein badlav karna hai?</b> <small class="msg">image ya line badlo</small></summary><div id="edList" class="msg">Load ho raha hai...</div></details>
   <div class="card warnbox" id="edNote" hidden>Badlav save ho gaye. <button class="btn sm" id="edPv">▶ Dobara preview banao</button></div>`,st>=3)}
  ${sec(5,'Instagram par post karo','Caption copy karo, post karke mark karo',`${post.cover_text?`<p class="msg">Cover pe likho: <b>${esc(post.cover_text)}</b></p>`:''}<div class="script">${esc((post.caption||'')+'\n\n'+(post.hashtags||[]).join(' '))}</div>
-  <div class="row" style="margin-top:8px"><button class="btn sec sm" id="cpP">Caption copy</button>${post.yt_title?`<button class="btn sec sm" id="cpY">YouTube title copy</button>`:''}<button class="btn sm" id="posted">${s.status==='posted'?'✓ Post ho gaya':'Post kar diya ✓'}</button></div>`,st>=4)}`;
+  <div class="row" style="margin-top:8px"><button class="btn sec sm" id="cpP">Caption copy</button>${post.yt_title?`<button class="btn sec sm" id="cpY">YouTube title copy</button>`:''}<button class="btn sm" id="posted">${s.status==='posted'?'✓ Post ho gaya':'Post kar diya ✓'}</button></div>
+  <div id="igbox" class="card" style="margin-top:14px"><p class="msg">Load ho raha hai...</p></div>`,st>=4)}`;
+ igBox(id,d);
  $('#back').onclick=()=>go('scripts');$('#cpS').onclick=()=>copy(d.voice_text);
  $('#moreB').onclick=e=>{e.stopPropagation();$('#menu').hidden=!$('#menu').hidden};document.addEventListener('click',()=>{const m=$('#menu');if(m)m.hidden=true},{once:true});
  M.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>copy(b.dataset.cp));
@@ -252,6 +254,29 @@ async function add(arg){const M=$('#main');
  $('#back').onclick=()=>arg?go('detail',arg.id):go('settings');
  $('#sv').onclick=async()=>{try{const d=JSON.parse($('#js').value);if(arg){await api('/api/scripts/'+arg.id,{method:'PUT',body:JSON.stringify(d)});go('detail',arg.id)}else{const r=await api('/api/scripts',{method:'POST',body:JSON.stringify(d)});go('detail',r.ids[0])}}catch(e){$('#e').textContent=e.message}}}
 
+// ---------- Instagram auto post ----------
+async function igBox(id,d){const B=$('#igbox');if(!B)return;
+ const [set,posts]=await Promise.all([api('/api/settings'),api('/api/posts?script_id='+id)]);
+ const ST={queued:'⏳ Line mein',posting:'📤 Post ho raha hai...',posted:'✅ Instagram par post ho gaya',error:'❌ Fail',cancelled:'Cancel kiya'};
+ const ist=ts=>new Date(ts*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+ const list=posts.map(p=>`<div class="row" style="justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span>${ST[p.status]||p.status}${p.status==='queued'?' · '+ist(p.when_ts):''}${p.error?`<br><small style="color:#f66">${esc(p.error)}</small>`:''}</span>
+  <span>${p.permalink?`<a class="btn sec sm" href="${esc(p.permalink)}" target="_blank" rel="noopener">Dekho</a>`:''}${p.status==='queued'?`<button class="btn sec sm" data-pc="${p.id}">Cancel</button>`:''}${p.status==='error'?`<button class="btn sm" data-pr="${p.id}">Dobara bhejo</button>`:''}</span></div>`).join('');
+ const busy=posts.some(p=>['queued','posting','posted'].includes(p.status));
+ if(!set.ig_token_set||!set.ig_user_id){B.innerHTML=`<b>📲 Seedha Instagram par post</b><p class="msg">Pehle Settings mein apna Instagram account jodo, phir yahin se ek click mein post hoga.</p><button class="btn sm" id="igSet">Settings kholo</button>`;$('#igSet').onclick=()=>go('settings');return}
+ const p=d.post||{};const cap=(p.caption||d.title||'')+((p.hashtags||[]).length?'\n\n'+p.hashtags.map(t=>t.startsWith('#')?t:'#'+t).join(' '):'');
+ B.innerHTML=`<b>📲 Seedha Instagram par post</b>${list?`<div style="margin-top:8px">${list}</div>`:''}
+  ${busy?'':`<textarea id="igCap" rows="6" style="width:100%;margin-top:8px">${esc(cap)}</textarea>
+  <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="igNow">📲 Abhi post karo</button>
+  <input type="datetime-local" id="igWhen"><button class="btn sec" id="igLater">⏰ Is time par post karo</button></div>
+  <p class="msg">Time India ka hai. Post hone mein 1-5 minute lagte hain.</p>`}`;
+ const send=async when=>{if(!confirm(when?`Ye reel ${when.replace('T',' ')} par Instagram par post hogi. Theek hai?`:'Ye reel abhi Instagram par post hogi. Theek hai?'))return;
+  try{await api(`/api/scripts/${id}/instagram`,{method:'POST',body:JSON.stringify({caption:$('#igCap').value,when:when||null})});toast(when?'Time set ho gaya':'Post shuru');igBox(id,d);setTimeout(()=>igBox(id,d),15000)}catch(e){alert(e.message)}};
+ if($('#igNow'))$('#igNow').onclick=()=>send(null);
+ if($('#igLater'))$('#igLater').onclick=()=>{const v=$('#igWhen').value;if(!v){alert('Pehle date aur time chuno');return}send(v)};
+ B.querySelectorAll('[data-pc]').forEach(b=>b.onclick=async()=>{await api('/api/posts/'+b.dataset.pc+'/cancel',{method:'POST'});igBox(id,d)});
+ B.querySelectorAll('[data-pr]').forEach(b=>b.onclick=async()=>{await api('/api/posts/'+b.dataset.pr+'/retry',{method:'POST'});igBox(id,d)});
+ if(posts.some(p=>['queued','posting'].includes(p.status)&&p.when_ts*1000<Date.now()+60000)){clearTimeout(window._igt);window._igt=setTimeout(()=>{if(view==='detail')igBox(id,d)},10000)}}
+
 // ---------- settings ----------
 async function settings(){const M=$('#main');const [s,chs1]=await Promise.all([api('/api/settings'),api('/api/channels')]);const chs=chs1.filter(c=>c.active);
  let voices=null,vErr='';if(s.elevenlabs_key_set){try{voices=await api('/api/voices')}catch(e){vErr=e.message}}
@@ -272,11 +297,24 @@ async function settings(){const M=$('#main');const [s,chs1]=await Promise.all([a
  <h3 style="margin-top:22px">2 · Channels</h3><p class="msg">Har channel ki aawaz aur roz kitni scripts chahiye.</p>
  ${chs.map(c=>chCard(c)).join('')}
  <details class="card"><summary><b>+ Naya channel banao</b></summary>${chCard({},true)}</details>
- <details class="card"><summary><b>3 · Reel → Script settings</b></summary>
+ <div class="card"><h3>3 · Instagram auto-post</h3><p class="msg">Account jod do, phir video seedha website se Instagram par jaayegi.</p>
+  <div class="row">${s.ig_token_set&&s.ig_user_id?`<span class="pill approved">✓ Instagram juda hai</span>`:'<span class="pill new">Abhi nahi juda</span>'} <button class="btn sec sm" id="igTest">Check karo</button> <span class="msg" id="igRes"></span></div>
+  <details style="margin-top:8px"><summary class="msg"><b>Token kaise milega? (ek baar ka kaam, 10 minute)</b></summary><ol class="msg" style="padding-left:18px">
+   <li>Instagram account <b>Professional (Creator ya Business)</b> hona chahiye: Instagram app → Settings → Account type.</li>
+   <li><a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> par <b>Create app</b> → use case <b>"Manage messaging & content on Instagram"</b>.</li>
+   <li>App mein <b>Instagram → API setup with Instagram login</b> → <b>Add account</b> se apna Instagram jodo → <b>Generate token</b>.</li>
+   <li>Wahan jo <b>Instagram User ID</b> (number) aur <b>Access token</b> (IG... se shuru) dikhe, dono neeche paste karo.</li>
+   <li>Token 60 din chalta hai. Band ho jaaye to yahi step dobara karke naya token daal dena.</li></ol></details>
+  <div class="grid2" style="margin-top:8px"><div><label>Instagram User ID</label><input id="igId" value="${esc(s.ig_user_id||'')}" placeholder="1784..."></div>
+  <div><label>Access token ${s.ig_token_set?'<small class="msg">(laga hai, badalna ho tabhi daalo)</small>':''}</label><input id="igTok" type="password" autocomplete="off" placeholder="IGAA..."></div></div>
+  <label style="margin-top:12px;display:flex;gap:10px;align-items:center"><input type="checkbox" id="igAuto" style="width:20px;height:20px;flex:none" ${s.ig_auto?'checked':''}> Roz apne aap post karo (jo video ready hai, purani wali pehle)</label>
+  <label>Kis time (India time, comma se alag)</label><input id="igTimes" value="${esc(s.ig_auto_times||'10:00,19:00')}" placeholder="10:00,19:00">
+  <div class="row" style="margin-top:10px"><button class="btn sm" id="igSave">Save</button></div></div>
+ <details class="card"><summary><b>4 · Reel → Script settings</b></summary>
   <label>Reels ki bhasha</label><select id="sl">${[['auto','Apne aap pehchane'],['hi','Hindi/Hinglish'],['en','English']].map(([v,t])=>`<option value="${v}" ${v===s.stt_lang?'selected':''}>${t}</option>`).join('')}</select>
   <label>Instagram cookies ${s.ig_cookies_set?'<span class="pill approved">set hai</span>':''}</label><p class="msg">Sirf tab chahiye jab "Instagram ne login maanga" aaye. Chrome extension "Get cookies.txt LOCALLY" se instagram.com ki cookies export karke yahan paste karo (spare account behtar).</p>
   <textarea id="igc" style="min-height:80px"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="ssl">Save</button>${s.ig_cookies_set?'<button class="btn sec sm" id="cigc">Cookies hatao</button>':''}</div></details>
- <details class="card"><summary><b>4 · Advanced</b> <small class="msg">(zarurat ho tabhi)</small></summary>
+ <details class="card"><summary><b>5 · Advanced</b> <small class="msg">(zarurat ho tabhi)</small></summary>
   <div class="grid2"><div><label>ElevenLabs model</label><select id="m">${['eleven_v4','eleven_v3','eleven_multilingual_v2','eleven_flash_v2_5'].map(x=>`<option ${x===s.model_id?'selected':''}>${x}</option>`).join('')}</select></div>
   <div><label>Music ki awaaz (0.10 - 0.40)</label><input id="bv" type="number" step="0.02" min="0" max="1" value="${s.bgm_vol}"></div></div>
   <div class="row" style="margin-top:10px"><button class="btn sm" id="sadv">Save</button><button class="btn sec sm" id="json">Script JSON se daalo</button></div>
@@ -290,6 +328,10 @@ async function settings(){const M=$('#main');const [s,chs1]=await Promise.all([a
  $('#json').onclick=()=>go('add');$('#ct').onclick=()=>copy(s.api_token);
  $('#nt').onclick=async()=>{if(confirm('Naya token banane se purana band ho jayega aur roz wale task bhi ruk jayenge. Pakka?')){await post({new_api_token:true});settings()}};
  $('#lo').onclick=async()=>{await api('/api/logout',{method:'POST'});boot()};
+ $('#igSave').onclick=async()=>{const b={ig_user_id:$('#igId').value,ig_auto:$('#igAuto').checked,ig_auto_times:$('#igTimes').value};if($('#igTok').value.trim())b.ig_token=$('#igTok').value.trim();
+  if(b.ig_auto&&!confirm('Auto-post on karne se har din '+b.ig_auto_times+' par ek ready video apne aap Instagram par chali jaayegi. Theek hai?'))return;
+  try{await post(b);toast('Save ho gaya');settings()}catch(e){alert(e.message)}};
+ $('#igTest').onclick=async()=>{$('#igRes').textContent='Check ho raha hai...';try{const r=await api('/api/instagram/check',{method:'POST'});$('#igRes').textContent='✓ Juda hai: @'+r.username}catch(e){$('#igRes').textContent='✗ '+e.message}};
  M.querySelectorAll('.ch').forEach(card=>{const val=n=>card.querySelector(`[name=${n}]`).value;
   card.querySelector('[data-save]').onclick=async()=>{const name=val('name').trim();if(!name)return toast('Naam daalo');
    const slug=val('slug')||name.toLowerCase().replace(/[^a-z0-9]+/g,'').slice(0,20)||('ch'+Date.now()%10000);

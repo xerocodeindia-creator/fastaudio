@@ -129,7 +129,9 @@ def get_settings(_=Depends(user)):
     return {"elevenlabs_key_set": bool(k), "elevenlabs_key_hint": ("..." + k[-4:]) if k else "",
             "model_id": db.get_setting("model_id", "eleven_v4"), "default_voice_id": db.get_setting("default_voice_id", ""),
             "bgm_vol": float(db.get_setting("bgm_vol", "0.22")), "api_token": db.get_setting("api_token", ""),
-            "ig_cookies_set": bool(db.get_setting("ig_cookies", "")), "stt_lang": db.get_setting("stt_lang", "auto")}
+            "ig_cookies_set": bool(db.get_setting("ig_cookies", "")), "stt_lang": db.get_setting("stt_lang", "auto"),
+            "ig_user_id": db.get_setting("ig_user_id", ""), "ig_token_set": bool(db.get_setting("ig_token", "")),
+            "ig_auto": db.get_setting("ig_auto", "0") == "1", "ig_auto_times": db.get_setting("ig_auto_times", "10:00,19:00")}
 
 
 @app.post("/api/settings")
@@ -149,6 +151,15 @@ async def save_settings(request: Request, _=Depends(user)):
         db.set_setting("ig_cookies", c)
     if b.get("stt_lang") in ("auto", "hi", "en"):
         db.set_setting("stt_lang", b["stt_lang"])
+    if "ig_user_id" in b:
+        db.set_setting("ig_user_id", re.sub(r"\D", "", str(b["ig_user_id"])))
+    if b.get("ig_token"):
+        db.set_setting("ig_token", str(b["ig_token"]).strip())
+    if "ig_auto" in b:
+        db.set_setting("ig_auto", "1" if b["ig_auto"] else "0")
+    if "ig_auto_times" in b:
+        ts = [t.strip() for t in str(b["ig_auto_times"]).split(",") if re.fullmatch(r"\d{1,2}:\d{2}", t.strip())]
+        db.set_setting("ig_auto_times", ",".join(f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in ts[:6]))
     if b.get("new_api_token"):
         db.set_setting("api_token", secrets.token_urlsafe(32))
     return {"ok": True}
@@ -493,6 +504,67 @@ async def render(sid: int, kind: str = Form("preview"), images: UploadFile = Fil
     return {"ok": True, "job": jid}
 
 
+# ---------- Instagram posting ----------
+@app.post("/api/instagram/check")
+def ig_check(_=Depends(user_or_api)):
+    from . import instagram
+    try:
+        return {"ok": True, **instagram.check()}
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/scripts/{sid}/instagram")
+async def ig_post(sid: int, request: Request, _=Depends(user_or_api)):
+    from . import instagram
+    b = await request.json()
+    when = None
+    if b.get("when"):   # "2026-12-11T19:00" in India time
+        try:
+            dt = datetime.datetime.fromisoformat(str(b["when"])[:16])
+            when = (dt - datetime.timedelta(hours=5, minutes=30)).replace(tzinfo=datetime.timezone.utc).timestamp()
+        except ValueError:
+            raise HTTPException(400, "Time samajh nahi aaya")
+    if not all(instagram.creds()):
+        raise HTTPException(400, "Pehle Settings mein Instagram account jodo (User ID + token)")
+    try:
+        pid = instagram.enqueue(sid, b.get("caption"), when)
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "post": pid}
+
+
+@app.get("/api/posts")
+def ig_posts(script_id: int = 0, _=Depends(user_or_api)):
+    sql, args = "select id,script_id,caption,status,when_ts,created,permalink,error,auto from posts", []
+    if script_id:
+        sql += " where script_id=?"; args.append(script_id)
+    return [dict(r) for r in db.q(sql + " order by id desc limit 100", args)]
+
+
+@app.post("/api/posts/{pid}/{action}")
+def ig_post_action(pid: int, action: str, _=Depends(user_or_api)):
+    if action == "cancel":
+        db.ex("update posts set status='cancelled' where id=? and status='queued'", (pid,))
+    elif action == "retry":
+        db.ex("update posts set status='queued', error=null, when_ts=? where id=? and status='error'", (time.time(), pid))
+    else:
+        raise HTTPException(400)
+    return {"ok": True}
+
+
+@app.get("/pub/video/{jid}/{sig}.mp4")
+def public_video(jid: int, sig: str):
+    """Secret link Instagram uses to download the reel (no login, but unguessable)."""
+    from . import instagram
+    if not hmac.compare_digest(sig, instagram.video_sig(jid)):
+        raise HTTPException(404)
+    r = db.q("select video from jobs where id=? and kind='final'", (jid,), one=True)
+    if not r or not r["video"] or not os.path.exists(r["video"]):
+        raise HTTPException(404)
+    return FileResponse(r["video"], media_type="video/mp4")
+
+
 @app.get("/api/jobs/{jid}")
 def job(jid: int, _=Depends(user_or_api)):
     r = db.q("select * from jobs where id=?", (jid,), one=True)
@@ -584,3 +656,5 @@ def tx_del(tid: int, _=Depends(user)):
 def _start():
     worker.start()
     transcribe.start()
+    from . import instagram
+    instagram.start()
