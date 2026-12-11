@@ -40,11 +40,13 @@ def _strip(h):
 
 def _page_logo(name):
     """The picture in a Wikipedia article's infobox (for companies this is usually the logo)."""
-    for t in (name, f"{name} (company)"):
+    for t in (f"{name} (company)", name, f"{name}.com", f"{name} Limited"):
         r = _api(WIKI, action="query", titles=t, prop="pageimages", piprop="name", pilicense="any", redirects=1)
         for pg in r.get("query", {}).get("pages", []):
-            if pg.get("pageimage"):
-                return "File:" + pg["pageimage"]
+            img = pg.get("pageimage") or ""
+            # only accept a real logo, not a building / product photo from the article
+            if img and ("logo" in img.lower() or img.lower().endswith(".svg")):
+                return "File:" + img
     return None
 
 
@@ -68,7 +70,7 @@ def resolve(ref, width=960):
         return None
     ref = str(ref).strip()
     os.makedirs(CACHE, exist_ok=True)
-    key = hashlib.sha1(f"v4|{ref}|{width}".encode()).hexdigest()[:16]
+    key = hashlib.sha1(f"v5|{ref}|{width}".encode()).hexdigest()[:16]
     meta = os.path.join(CACHE, key + ".json")
     if os.path.exists(meta):
         m = json.load(open(meta))
