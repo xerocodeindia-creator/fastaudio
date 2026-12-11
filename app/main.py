@@ -458,8 +458,16 @@ async def set_status(sid: int, request: Request, _=Depends(user)):
     db.ex("update scripts set status=? where id=?", (st, sid)); return {"ok": True}
 
 
+@app.post("/api/scripts/archive_upto")
+async def archive_upto(request: Request, _=Depends(user_or_api)):
+    """Hide (archive) every script with id <= upto. Nothing is deleted from disk."""
+    b = await request.json()
+    n = db.ex("update scripts set status='archived' where id<=? and status!='archived'", (int(b["upto"]),))
+    return {"ok": True}
+
+
 @app.delete("/api/scripts/{sid}")
-def del_script(sid: int, _=Depends(user)):
+def del_script(sid: int, _=Depends(user_or_api)):
     db.ex("update scripts set status='archived' where id=?", (sid,)); return {"ok": True}
 
 
