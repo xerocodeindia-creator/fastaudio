@@ -284,6 +284,11 @@ def _validate(d):
                 for n in (nm if isinstance(nm, list) else [nm]):
                     if not props.name(n):
                         raise HTTPException(400, f"Scene {i + 1}: set '{n}' nahi hai. Chalne wale: {', '.join(props.PROPS)}")
+        if kinds and kinds[0] != "impact":
+            raise HTTPException(400, "Pehla scene 'impact' hook hona chahiye (close-up + number slam), aur usme 'set' se kahani ki asli cheez (phone, building, car...)")
+        for i in (1, 2):
+            if len(kinds) > i and kinds[i] in ("character", "headline"):
+                raise HTTPException(400, f"Scene {i + 1}: pehle 5 second mein plain character ya headline nahi. 'Kaise? Aage bataunga' jaisi line ko set/data scene par rakho (asli cheez dikhao)")
         if kinds.count("set") < 3:
             raise HTTPException(400, "Kam se kam 3 'set' scene chahiye: jis cheez ki baat ho rahi hai (FSSAI building, bank, ATM, factory, phone screen...) wo 3D mein dikhao, sirf character + text nahi")
         if kinds.count("character") > 4:

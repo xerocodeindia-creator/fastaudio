@@ -431,74 +431,92 @@ def _note(d, x, y, r, ang, a):
 
 
 def k_impact(img, d, sp, s, t, cues):
-    from . import voxel
+    """Hook: extreme close-up on a shocked character, then a camera whip-out with the number slamming in,
+    shockwave, shake and money burst; optional hero prop (sp['set']) next to the character."""
+    from . import voxel, props
     tl = t - s
     c = col(sp.get("color"), "red")
-    t0 = cues[0] if cues else s + 0.15
-    from . import env3d
-    env = env3d.name(sp.get("env"))
-    arr = (env3d.sky(env, t) if env else np.array(img)).astype(np.float32)
-    # flash tint
-    fl = max(0.0, 1 - tl / 0.7)
-    if fl > 0:
-        arr = arr * (1 - 0.45 * fl) + np.array(c, np.float32) * 0.45 * fl
-    arr = arr.astype(np.uint8)
-    rain = sp.get("rain", "coins")
-    pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
-    # rain behind
-    if rain in ("coins", "notes"):
-        for i, (x, ph, sp_, r, a0, spin) in enumerate(_RAIN[:11]):
-            y = (ph + tl * sp_ / H * 1.6) * H
-            if -60 < y < H - 300:
-                (_coin if rain == "coins" else _note)(d2, x + 30 * math.sin(tl * 2 + i), y, r * 0.8, a0 + tl * spin, 0.55)
-    arr = np.array(pil)
-    yaw_i = 0.25 * math.sin(tl * 1.3)
-    cb = voxel.char_boxes(sp.get("who", "ashu"), sp.get("mood", "shock"), sp.get("prop", ""), t=tl)
-    if env:
-        arr[1265:] = env3d.ENVS[env][2]
-        voxel.draw_boxes(arr, env3d.ground_boxes(env), cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
-        voxel.draw_boxes(arr, env3d.layout(env, t) + cb, cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
+    t0 = min(cues[0] if cues else s + 0.55, s + 0.75)   # the slam never waits long
+    th = t0 - s
+    hero = props.name(sp.get("set")) if sp.get("set") else None
+    # camera: close-up on the face -> whip back -> slow push-in + orbit
+    if tl < th:
+        q = tl / max(th, 0.01)
+        scale = 74 - 10 * eout(q); face_y = 930; yaw = -0.25 + 0.18 * q; tilt = -3.0 * (1 - q); focus = 1.0
     else:
-        voxel.platform(arr, 540, 1333, rx=210, color=c, a=1.0)
-        voxel.draw_boxes(arr, cb, cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14, ground=voxel.SAND)
+        q = (tl - th) / 0.28
+        e = eout(min(1.0, q))
+        over = 0.06 * math.sin(min(1.0, q) * math.pi) if q < 1 else 0
+        scale = (64 + ((34 if hero else 42) - 64) * e) * (1 - over) + 1.2 * eio(min(1.0, (tl - th) / 3.0)) * 4
+        face_y = 930 + ((850 if hero else 800) - 930) * e; focus = 1 - e
+        yaw = -0.07 + 0.45 * eio(min(1.0, (tl - th) / 3.2)); tilt = 0.0
+    base_y = face_y + 17.06 * scale
+    who = sp.get("who", "ashu")
+    ox = -6.5 if hero else 0.0
+    cb = voxel.char_boxes(who, sp.get("mood", "shock"), sp.get("prop", ""), t=tl, ox=ox,
+                          oy=0.5 * abs(math.sin(tl * 9)) * max(0.0, 1 - abs(tl - th) / 0.6))
+    boxes = list(cb); pl = []
+    if hero:
+        bx, pn = props.PROPS[hero](sp, max(0.0, tl - 0.2))
+        dx = 10.5
+        boxes += [(f"h_{b[0]}", b[1] + dx, b[2], b[3] - 2, b[4], b[5], b[6], b[7], b[8], b[9]) for b in bx]
+        for p in pn:
+            if p["kind"] == "globe":
+                continue
+            x0, y0, z0 = p["x"] + dx, p["y"], p["z"] - 2 + 0.03
+            im = props.panel_img(p, max(0.0, tl - 0.35), int(max(64, p["w"] * 40)), int(max(48, p["h"] * 40)))
+            pl.append({"img": im, "quad": [[x0, y0 + p["h"], z0], [x0 + p["w"], y0 + p["h"], z0], [x0 + p["w"], y0, z0], [x0, y0, z0]]})
+    arr = _stage(t)
+    # close-up is centred on the character's face, the wide shot on the whole group
+    cxs = 540 - (ox * focus + (2.0 if hero else 0.0) * (1 - focus)) * scale * math.cos(yaw)
+    voxel.draw_boxes(arr, boxes, cx=cxs, base_y=base_y, scale=scale, yaw=yaw, pitch=12, panels=pl, ground=voxel.SAND)
     pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
-    if rain in ("coins", "notes"):
-        for i, (x, ph, sp_, r, a0, spin) in enumerate(_RAIN[11:]):
-            y = (ph + tl * sp_ / H * 1.6) * H
-            if -60 < y < H - 300:
-                (_coin if rain == "coins" else _note)(d2, x + 30 * math.sin(tl * 2 + i), y, r, a0 + tl * spin, 1.0)
-    # slamming number
+    rain = sp.get("rain", "coins")
+    if rain in ("coins", "notes") and tl >= th:
+        for i, (x, ph, sp_, r, a0, spin) in enumerate(_RAIN):
+            # burst outward from behind the character, then fall
+            k = tl - th
+            vx = (x - 540) / 540 * 900; vy = -900 - 400 * ph
+            xx = 540 + vx * k; yy = 700 + vy * k + 1400 * k * k
+            if -60 < yy < H - 250:
+                (_coin if rain == "coins" else _note)(d2, xx, yy, r, a0 + tl * spin, 1.0)
+    # shockwave ring at the slam
+    k = tl - th
+    if 0 <= k < 0.5:
+        rr = 80 + 900 * eout(k / 0.5)
+        d2.ellipse((540 - rr, 560 - rr * 0.5, 540 + rr, 560 + rr * 0.5), outline=mixc(c, 1 - k / 0.5), width=int(14 * (1 - k / 0.5)) + 2)
+    # slamming number + label
     if "value" in sp and t >= t0:
-        q = (t - t0) / 0.28
-        sc = 2.3 - 1.3 * eout(q) if q < 1 else 1 + 0.06 * math.exp(-(q - 1) * 3) * math.sin((q - 1) * 9)
+        q = (t - t0) / 0.24
+        sc = 2.6 - 1.6 * eout(q) if q < 1 else 1 + 0.05 * math.sin((t - t0) * 6)
         dec = int(sp.get("decimals", 0)); v1 = float(sp["value"])
-        if sp.get("count"):
-            v = v1 * eout((t - t0) / 0.9)
-        else:
-            v = v1
+        v = v1 * eout((t - t0) / 0.6) if sp.get("count", True) and v1 >= 10 else v1
         txt = f"{sp.get('prefix', '')}{fmt_num(v, dec)}{sp.get('suffix', '')}"
         final = f"{sp.get('prefix', '')}{fmt_num(v1, dec)}{sp.get('suffix', '')}"
-        f0 = fit_font(d2, final, FX, 170, 980, 70)
+        f0 = fit_font(d2, final, FX, 210, 960, 80)
         f = font(FX, max(10, int(f0.size * sc)))
         a = min(1.0, q * 3)
         m = Image.new("L", (W // 2, H // 2), 0)
-        ImageDraw.Draw(m).text((W / 4, 300), final, font=font(FX, max(10, f0.size // 2)), fill=int(170 * a), anchor="mm")
-        d2.text((W / 2 + 5, 605), txt, font=f, fill=(0, 0, 0), anchor="mm")
-        d2.text((W / 2, 600), txt, font=f, fill=mixc(c, a), anchor="mm")
+        ImageDraw.Draw(m).text((W / 4, 260), final, font=font(FX, max(10, f0.size // 2)), fill=int(190 * a), anchor="mm")
+        d2.text((W / 2 + 6, 526), txt, font=f, fill=(0, 0, 0), anchor="mm")
+        d2.text((W / 2, 520), txt, font=f, fill=mixc(c, a), anchor="mm")
         lab = sp.get("label")
         if lab:
-            p2 = ease((t - t0 - 0.3) / 0.3)
-            d2.text((W / 2, 740), lab, font=fit_font(d2, lab, FB, 54, 900), fill=mixc(WHT, p2), anchor="mm")
-        arr = glow(np.array(pil), m, c, 0.6)
+            p2 = ease((t - t0 - 0.25) / 0.25)
+            fl_ = fit_font(d2, lab, FB, 58, 900); tw = d2.textlength(lab, font=fl_)
+            d2.rounded_rectangle((W / 2 - tw / 2 - 26, 660 - 40, W / 2 + tw / 2 + 26, 660 + 40), 40, fill=mixc((20, 20, 22), p2))
+            d2.text((W / 2, 660), lab, font=fl_, fill=mixc(WHT, p2), anchor="mm")
+        arr = glow(np.array(pil), m, c, 0.75)
     else:
         arr = np.array(pil)
-    # camera slam + shake
-    z = 1.0 + 0.32 * (1 - eout(tl / 0.32))
-    sh = max(0.0, 1 - abs(t - t0 - 0.05) / 0.45) if "value" in sp else max(0.0, 1 - tl / 0.5)
-    dx = 16 * sh * math.sin(tl * 71); dy = 12 * sh * math.cos(tl * 63)
-    M = cv2.getRotationMatrix2D((W / 2, H * 0.5), 0.6 * sh * math.sin(tl * 40), z)
+    # white flash on the slam + shake + dutch tilt during the close-up
+    if 0 <= k < 0.12:
+        arr = cv2.addWeighted(arr, 1 - 0.55 * (1 - k / 0.12), np.full_like(arr, 255), 0.55 * (1 - k / 0.12), 0)
+    sh = max(0.0, 1 - abs(k - 0.04) / 0.4)
+    dx = 22 * sh * math.sin(tl * 71); dy = 16 * sh * math.cos(tl * 63)
+    M = cv2.getRotationMatrix2D((W / 2, H * 0.5), tilt + 0.8 * sh * math.sin(tl * 40), 1.0)
     M[0, 2] += dx; M[1, 2] += dy
-    return cv2.warpAffine(arr, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=BG)
+    return cv2.warpAffine(arr, M, (W, H), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
 
 
 # ---------- stack: 3D cash stacks rising brick by brick ----------

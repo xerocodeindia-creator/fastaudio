@@ -173,6 +173,13 @@ def draw_boxes(canvas, boxes, cx=540, base_y=1150, scale=38.0, yaw=0.0, alpha=1.
     """boxes: (name, x, y, z, w, h, d, colour, rot_x, lean). Real 3D (three.js) when available, else CPU painter."""
     from . import gl
     if boxes and gl.available():
+        # decals (eyes, vest, tie...) sit on another box's face: puff them out a hair so they never z-fight
+        def puff(b):
+            if b[0].startswith(DECAL):
+                e = 0.06
+                return (b[0], b[1] - e, b[2] - e, b[3] - e, b[4] + 2 * e, b[5] + 2 * e, b[6] + 2 * e, b[7], b[8], b[9])
+            return b
+        boxes = [puff(b) for b in boxes]
         return gl.render(canvas, [box_corners(b) for b in boxes], [b[7] for b in boxes], [b[0] for b in boxes],
                          cx, base_y, scale, yaw, cam_h, pitch, panels=panels, alpha=alpha, shadow=shadow, ground=ground)
     faces = []

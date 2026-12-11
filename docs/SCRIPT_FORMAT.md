@@ -115,3 +115,9 @@ RULES for infographic reels (the website rejects scripts that break them):
 - At least 3 `set` scenes: every concrete thing the voice names (a regulator, company, bank, product, place, phone screen, date) gets its prop.
 - Max 4 `character` scenes; never 3 scenes of the same kind in a row (except `set`).
 - Mix: impact hook → set / map / data / set / character / stack / set ... → cta. A plain character on black is the LAST choice, not the default.
+
+### The first 5 seconds (Ashish: "hook bahut boring")
+
+- Scene 1 = `impact`, max ~2 s: it opens on an extreme close-up of the shocked character, then the camera whips back as the number slams in (shockwave, flash, shake, coin/note burst). Give it a hero prop from the story with `set` (+ `label` / `screen`), e.g. `{"who":"ashu","mood":"shock","value":20,"suffix":" bn","label":"UPI payments","set":"phone","screen":{"title":"UPI","lines":["Rs 20","Paid"],"check":true},"rain":"coins","word":"bees"}`.
+- Scenes 2 and 3 must SHOW the story (a `set`, `versus`, `map`, `stack` or data scene), each 1-2 s. Never a plain character saying "Kaise? Aage bataunga" and never a headline here: put the open-loop words on a set scene (e.g. the company HQ with fx "down").
+- Hook line: under 12 words, a shocking number or contradiction the viewer feels ("Tumhare 1 lakh...", "Ek order aur share 36% neeche"), no slow setup, no "aaj hum baat karenge".
