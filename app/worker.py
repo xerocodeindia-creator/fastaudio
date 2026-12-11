@@ -50,6 +50,10 @@ def loop():
         jid = Q.get()
         try:
             _run(jid)
+            from . import telegram
+            threading.Thread(target=telegram.on_job, args=(jid,), daemon=True).start()
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
         finally:
             Q.task_done()
 

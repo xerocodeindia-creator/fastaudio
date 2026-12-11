@@ -310,11 +310,20 @@ async function settings(){const M=$('#main');const [s,chs1]=await Promise.all([a
   <label style="margin-top:12px;display:flex;gap:10px;align-items:center"><input type="checkbox" id="igAuto" style="width:20px;height:20px;flex:none" ${s.ig_auto?'checked':''}> Roz apne aap post karo (jo video ready hai, purani wali pehle)</label>
   <label>Kis time (India time, comma se alag)</label><input id="igTimes" value="${esc(s.ig_auto_times||'10:00,19:00')}" placeholder="10:00,19:00">
   <div class="row" style="margin-top:10px"><button class="btn sm" id="igSave">Save</button></div></div>
- <details class="card"><summary><b>4 · Reel → Script settings</b></summary>
+ <div class="card"><h3>4 · Telegram bot</h3><p class="msg">Topic, preview aur HD video Telegram par aayenge. Wahin button dabake video banwao.</p>
+  <div class="row">${s.tg_linked?'<span class="pill approved">✓ Telegram juda hai</span>':s.tg_token_set?'<span class="pill new">Token laga hai, ab bot se jodo</span>':'<span class="pill new">Abhi nahi juda</span>'}</div>
+  <details style="margin-top:8px"><summary class="msg"><b>Kaise jodna hai? (2 minute)</b></summary><ol class="msg" style="padding-left:18px">
+   <li>Telegram mein <b>@BotFather</b> kholo → <b>/newbot</b> → naam do (jaise Reel Studio Ashish). <b>Naya bot banana</b>, Aarohi/Aisha wala nahi.</li>
+   <li>BotFather jo token de (123456:ABC... jaisa), neeche paste karke Save karo.</li>
+   <li>Phir <b>"Bot se jodo"</b> dabao aur Telegram mein <b>Start</b> dabao. Bas.</li></ol></details>
+  <div class="row" style="margin-top:8px"><input id="tgTok" type="password" autocomplete="off" placeholder="${s.tg_token_set?'Laga hai (badalna ho tabhi daalo)':'123456789:ABC...'}" style="flex:1"><button class="btn sm" id="tgSave">Save</button></div>
+  ${s.tg_token_set&&!s.tg_linked?'<div class="row" style="margin-top:8px"><button class="btn" id="tgLink">🔗 Bot se jodo</button><span class="msg" id="tgRes"></span></div>':''}
+  ${s.tg_linked?`<label style="margin-top:12px;display:flex;gap:10px;align-items:center"><input type="checkbox" id="tgNotify" style="width:20px;height:20px;flex:none" ${s.tg_notify?'checked':''}> Naye topic Telegram par bhejo</label><div class="row" style="margin-top:8px"><button class="btn sec sm" id="tgUn">Telegram hatao</button></div>`:''}</div>
+ <details class="card"><summary><b>5 · Reel → Script settings</b></summary>
   <label>Reels ki bhasha</label><select id="sl">${[['auto','Apne aap pehchane'],['hi','Hindi/Hinglish'],['en','English']].map(([v,t])=>`<option value="${v}" ${v===s.stt_lang?'selected':''}>${t}</option>`).join('')}</select>
   <label>Instagram cookies ${s.ig_cookies_set?'<span class="pill approved">set hai</span>':''}</label><p class="msg">Sirf tab chahiye jab "Instagram ne login maanga" aaye. Chrome extension "Get cookies.txt LOCALLY" se instagram.com ki cookies export karke yahan paste karo (spare account behtar).</p>
   <textarea id="igc" style="min-height:80px"></textarea><div class="row" style="margin-top:8px"><button class="btn sm" id="ssl">Save</button>${s.ig_cookies_set?'<button class="btn sec sm" id="cigc">Cookies hatao</button>':''}</div></details>
- <details class="card"><summary><b>5 · Advanced</b> <small class="msg">(zarurat ho tabhi)</small></summary>
+ <details class="card"><summary><b>6 · Advanced</b> <small class="msg">(zarurat ho tabhi)</small></summary>
   <div class="grid2"><div><label>ElevenLabs model</label><select id="m">${['eleven_v4','eleven_v4_turbo'].map(x=>`<option ${x===s.model_id?'selected':''}>${x}</option>`).join('')}</select></div>
   <div><label>Music ki awaaz (0.10 - 0.40)</label><input id="bv" type="number" step="0.02" min="0" max="1" value="${s.bgm_vol}"></div></div>
   <div class="row" style="margin-top:10px"><button class="btn sm" id="sadv">Save</button><button class="btn sec sm" id="json">Script JSON se daalo</button></div>
@@ -331,6 +340,10 @@ async function settings(){const M=$('#main');const [s,chs1]=await Promise.all([a
  $('#igSave').onclick=async()=>{const b={ig_user_id:$('#igId').value,ig_auto:$('#igAuto').checked,ig_auto_times:$('#igTimes').value};if($('#igTok').value.trim())b.ig_token=$('#igTok').value.trim();
   if(b.ig_auto&&!confirm('Auto-post on karne se har din '+b.ig_auto_times+' par ek ready video apne aap Instagram par chali jaayegi. Theek hai?'))return;
   try{await post(b);toast('Save ho gaya');settings()}catch(e){alert(e.message)}};
+ $('#tgSave').onclick=async()=>{const t=$('#tgTok').value.trim();if(!t)return toast('Token daalo');try{await post({tg_token:t});toast('Token save ho gaya');settings()}catch(e){alert(e.message)}};
+ if($('#tgLink'))$('#tgLink').onclick=async()=>{$('#tgRes').textContent='...';try{const r=await api('/api/telegram/link');if(!r.link)throw new Error('Bot nahi mila, token check karo');window.open(r.link,'_blank');$('#tgRes').textContent='Telegram mein Start dabao, phir ye page refresh karo'}catch(e){$('#tgRes').textContent='✗ '+e.message}};
+ if($('#tgNotify'))$('#tgNotify').onchange=async e=>{await post({tg_notify:e.target.checked});toast('Save ho gaya')};
+ if($('#tgUn'))$('#tgUn').onclick=async()=>{if(confirm('Telegram hatana hai?')){await post({tg_unlink:true});settings()}};
  $('#igTest').onclick=async()=>{$('#igRes').textContent='Check ho raha hai...';try{const r=await api('/api/instagram/check',{method:'POST'});$('#igRes').textContent='✓ Juda hai: @'+r.username}catch(e){$('#igRes').textContent='✗ '+e.message}};
  M.querySelectorAll('.ch').forEach(card=>{const val=n=>card.querySelector(`[name=${n}]`).value;
   card.querySelector('[data-save]').onclick=async()=>{const name=val('name').trim();if(!name)return toast('Naam daalo');

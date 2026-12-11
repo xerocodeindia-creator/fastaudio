@@ -131,7 +131,9 @@ def get_settings(_=Depends(user)):
             "bgm_vol": float(db.get_setting("bgm_vol", "0.22")), "api_token": db.get_setting("api_token", ""),
             "ig_cookies_set": bool(db.get_setting("ig_cookies", "")), "stt_lang": db.get_setting("stt_lang", "auto"),
             "ig_user_id": db.get_setting("ig_user_id", ""), "ig_token_set": bool(db.get_setting("ig_token", "")),
-            "ig_auto": db.get_setting("ig_auto", "0") == "1", "ig_auto_times": db.get_setting("ig_auto_times", "10:00,19:00")}
+            "ig_auto": db.get_setting("ig_auto", "0") == "1", "ig_auto_times": db.get_setting("ig_auto_times", "10:00,19:00"),
+            "tg_token_set": bool(db.get_setting("tg_token", "")), "tg_linked": bool(db.get_setting("tg_chat_id", "")),
+            "tg_notify": db.get_setting("tg_notify", "1") == "1"}
 
 
 @app.post("/api/settings")
@@ -160,6 +162,16 @@ async def save_settings(request: Request, _=Depends(user)):
     if "ig_auto_times" in b:
         ts = [t.strip() for t in str(b["ig_auto_times"]).split(",") if re.fullmatch(r"\d{1,2}:\d{2}", t.strip())]
         db.set_setting("ig_auto_times", ",".join(f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in ts[:6]))
+    if b.get("tg_token"):
+        t = str(b["tg_token"]).strip()
+        if not re.fullmatch(r"\d+:[\w-]{30,}", t):
+            raise HTTPException(400, "Ye Telegram bot token nahi lag raha (BotFather wala 123456:ABC... jaisa hota hai)")
+        if t != db.get_setting("tg_token"):
+            db.set_setting("tg_token", t); db.set_setting("tg_chat_id", "")
+    if "tg_notify" in b:
+        db.set_setting("tg_notify", "1" if b["tg_notify"] else "0")
+    if b.get("tg_unlink"):
+        db.set_setting("tg_chat_id", "")
     if b.get("new_api_token"):
         db.set_setting("api_token", secrets.token_urlsafe(32))
     return {"ok": True}
@@ -294,6 +306,12 @@ async def add_scripts(request: Request, who=Depends(user_or_api)):
         if d.get("request_id"):
             db.ex("update topic_requests set status='used', script_id=? where id=?", (sid, int(d["request_id"])))
         _auto_render(sid, d)
+    from . import telegram
+    import threading
+    def _tg(ids=list(ids)):
+        for i in ids:
+            telegram.notify_script(i); time.sleep(0.5)
+    threading.Thread(target=_tg, daemon=True).start()
     return {"ok": True, "ids": ids, "warnings": warnings}
 
 
@@ -504,6 +522,16 @@ async def render(sid: int, kind: str = Form("preview"), images: UploadFile = Fil
     return {"ok": True, "job": jid}
 
 
+# ---------- Telegram bot ----------
+@app.get("/api/telegram/link")
+def tg_link(_=Depends(user)):
+    from . import telegram
+    try:
+        return telegram.link_info()
+    except Exception as e:  # noqa: BLE001
+        raise HTTPException(400, str(e))
+
+
 # ---------- Instagram posting ----------
 @app.post("/api/instagram/check")
 def ig_check(_=Depends(user_or_api)):
@@ -656,5 +684,6 @@ def tx_del(tid: int, _=Depends(user)):
 def _start():
     worker.start()
     transcribe.start()
-    from . import instagram
+    from . import instagram, telegram
     instagram.start()
+    telegram.start()
