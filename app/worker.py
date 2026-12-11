@@ -33,8 +33,10 @@ def _run(job_id):
     try:
         r = pipeline.run(jd, script, j["zip"], settings, voice_mp3=j["voice_mp3"],
                          scale=0.5 if j["kind"] == "preview" else 1.0, progress=prog)
-        db.ex("update jobs set status='done', stage='done', progress=1, video=?, finished=? where id=?",
-              (r["video"], db.now(), job_id))
+        mf = os.path.join(jd, "model.txt")
+        model = open(mf).read().strip() if os.path.exists(mf) else ("upload" if j["voice_mp3"] else "")
+        db.ex("update jobs set status='done', stage='done', progress=1, video=?, finished=?, model=? where id=?",
+              (r["video"], db.now(), model, job_id))
         db.ex("update scripts set status=? where id=?", ("video" if j["kind"] == "final" else "preview", s["id"]))
     except pipeline.JobError as e:
         db.ex("update jobs set status='error', error=?, finished=? where id=?", (str(e), db.now(), job_id))
@@ -54,7 +56,7 @@ def loop():
 
 def start():
     if db.get_setting("model_v4_migrated", "") != "1":
-        if db.get_setting("model_id", "") in ("", "eleven_v3"):
+        if not db.get_setting("model_id", "").startswith("eleven_v4"):
             db.set_setting("model_id", "eleven_v4")
         db.set_setting("model_v4_migrated", "1")
     for r in db.q("select id from jobs where status in ('queued','running') order by id"):

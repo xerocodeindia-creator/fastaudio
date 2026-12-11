@@ -19,7 +19,7 @@ create table if not exists topic_requests(id integer primary key autoincrement, 
 """
 with _lock:
     _conn.executescript(SCHEMA); _conn.commit()
-    for tbl, col, typ in (("channels", "auto_videos", "integer default 0"), ("jobs", "auto", "integer default 0")):
+    for tbl, col, typ in (("channels", "auto_videos", "integer default 0"), ("jobs", "auto", "integer default 0"), ("jobs", "model", "text")):
         if col not in [r[1] for r in _conn.execute(f"pragma table_info({tbl})")]:
             _conn.execute(f"alter table {tbl} add column {col} {typ}")
     _conn.commit()

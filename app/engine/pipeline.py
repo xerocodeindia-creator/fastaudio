@@ -72,18 +72,15 @@ def run(job_dir, script, zip_path, settings, voice_mp3=None, scale=1.0, progress
         if not settings.get("elevenlabs_key") or not settings.get("voice_id"):
             raise JobError("ElevenLabs key ya voice ID set nahi hai (Settings mein daalo), ya apni voice MP3 upload karo.")
         vid = None
+        model = settings.get("model_id") or "eleven_v4"
+        if not model.startswith("eleven_v4"):
+            model = "eleven_v4"   # Ashish: always the newest model, never v3
         try:
             vid = voice.resolve_voice(settings["elevenlabs_key"], settings["voice_id"])
-            audio, al = voice.tts_with_timestamps(settings["elevenlabs_key"], vid, script["voice_text"], settings.get("model_id", "eleven_v4"))
+            audio, al = voice.tts_with_timestamps(settings["elevenlabs_key"], vid, script["voice_text"], model)
         except RuntimeError as e:
-            m = str(e).lower()
-            if vid and settings.get("model_id", "eleven_v4") != "eleven_v3" and ("model" in m or "422" in m or "400" in m):
-                try:
-                    audio, al = voice.tts_with_timestamps(settings["elevenlabs_key"], vid, script["voice_text"], "eleven_v3")
-                except RuntimeError as e2:
-                    raise JobError(str(e2))
-            else:
-                raise JobError(str(e))
+            raise JobError(str(e))
+        open(os.path.join(job_dir, "model.txt"), "w").write(model)
         open(orig, "wb").write(audio)
         wt = voice.words_from_alignment(al, words_list)
     voice.speed_up(orig, fast, rate)
