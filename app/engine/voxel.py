@@ -159,8 +159,22 @@ def draw(canvas, who="ashu", mood="happy", prop="", t=0.0, cx=540, base_y=1150, 
     return draw_boxes(canvas, _boxes(who, mood, prop, t, ph), cx, base_y, scale, yaw, alpha)
 
 
-def draw_boxes(canvas, boxes, cx=540, base_y=1150, scale=38.0, yaw=0.0, alpha=1.0, cam_h=13.0, pitch=13):
-    """boxes: (name, x, y, z, w, h, d, colour, rot_x, lean)."""
+def box_corners(b):
+    n, x, y, z, w, h, d, c, ang, lean = b
+    corners = [(x + a * w, y + bb * h, z + e * d) for a in (0, 1) for bb in (0, 1) for e in (0, 1)]
+    if ang:
+        corners = [_rotx(q, ang, 11.8, z + d / 2) for q in corners]
+    if lean:
+        corners = [_rotx(q, lean, 6.0, 0.0) for q in corners]
+    return corners
+
+
+def draw_boxes(canvas, boxes, cx=540, base_y=1150, scale=38.0, yaw=0.0, alpha=1.0, cam_h=13.0, pitch=13, panels=(), shadow=True, ground=None):
+    """boxes: (name, x, y, z, w, h, d, colour, rot_x, lean). Real 3D (three.js) when available, else CPU painter."""
+    from . import gl
+    if boxes and gl.available():
+        return gl.render(canvas, [box_corners(b) for b in boxes], [b[7] for b in boxes], [b[0] for b in boxes],
+                         cx, base_y, scale, yaw, cam_h, pitch, panels=panels, alpha=alpha, shadow=shadow, ground=ground)
     faces = []
     cyw, syw = math.cos(yaw), math.sin(yaw)
     D = 62.0; F = 62.0; pit = math.radians(pitch)
@@ -225,7 +239,17 @@ def draw_boxes(canvas, boxes, cx=540, base_y=1150, scale=38.0, yaw=0.0, alpha=1.
     return canvas
 
 
+SAND = (200, 146, 92)
+
+
+def gl_on():
+    from . import gl
+    return gl.available()
+
+
 def platform(canvas, cx, y, rx=230, color=(34, 197, 120), a=1.0):
+    if gl_on():
+        return  # real ground instead of the flat ring
     ov = canvas.copy()
     cv2.ellipse(ov, (int(cx), int(y)), (int(rx), int(rx * 0.22)), 0, 0, 360, (30, 31, 35), -1, cv2.LINE_AA)
     cv2.ellipse(ov, (int(cx), int(y)), (int(rx), int(rx * 0.22)), 0, 0, 360, color, 4, cv2.LINE_AA)

@@ -1,0 +1,111 @@
+<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent}</style></head><body>
+<canvas id="c"></canvas>
+<script type="module">
+import * as THREE from './three.module.min.js';
+const cv = document.getElementById('c');
+const R = new THREE.WebGLRenderer({canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true});
+R.setPixelRatio(1);
+R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap;
+R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 1.05;
+R.outputColorSpace = THREE.SRGBColorSpace;
+R.setClearColor(0x000000, 0);
+const scene = new THREE.Scene();
+const cam = new THREE.PerspectiveCamera(30, 1080 / 1920, 1, 2000);
+cam.rotation.order = 'YXZ';
+// lights: warm key sun with soft shadows + cool sky fill (sky itself stays black)
+const hemi = new THREE.HemisphereLight(0xbfd4ff, 0x6a4a30, 1.25); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+sun.position.set(-38, 70, 46); sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 4; sun.shadow.bias = -0.0015; sun.shadow.normalBias = 0.12;
+const sc = sun.shadow.camera; sc.left = -80; sc.right = 80; sc.top = 80; sc.bottom = -80; sc.near = 1; sc.far = 260;
+scene.add(sun); scene.add(sun.target);
+const rim = new THREE.DirectionalLight(0x9fc2ff, 0.7); rim.position.set(40, 30, -60); scene.add(rim);
+// shadow catcher: shadows land on the (transparent) floor
+const catcher = new THREE.Mesh(new THREE.PlaneGeometry(600, 600), new THREE.ShadowMaterial({opacity: 0.42}));
+catcher.rotation.x = -Math.PI / 2; catcher.position.y = 0.01; catcher.receiveShadow = true; scene.add(catcher);
+
+// sand floor that fades into the black sky (Ashish: sky black, rest like the reference reels)
+const groundMat = new THREE.MeshStandardMaterial({color: 0xc08a55, roughness: 0.95});
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), groundMat);
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; ground.visible = false; scene.add(ground);
+const boxMat = new THREE.MeshStandardMaterial({vertexColors: true, roughness: 0.72, metalness: 0.0});
+let boxMesh = null;
+const FACES = [[0,2,3,1],[4,5,7,6],[0,1,5,4],[2,6,7,3],[0,4,6,2],[1,3,7,5]];
+const panelGroup = new THREE.Group(); scene.add(panelGroup);
+const texCache = new Map();
+const srgb = v => Math.pow(v / 255, 2.2);
+
+function texFor(key, url) {
+  if (texCache.has(key)) return texCache.get(key);
+  const img = new Image(); const t = new THREE.Texture(img);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  t.ready = new Promise(res => { img.onload = () => { t.needsUpdate = true; res(); }; });
+  img.src = url; texCache.set(key, t);
+  if (texCache.size > 300) { const k = texCache.keys().next().value; texCache.get(k).dispose(); texCache.delete(k); }
+  return t;
+}
+
+window.renderFrame = async function (p) {
+  R.setSize(p.W, p.H, false);
+  // boxes
+  const n = p.n, C = p.corners, col = p.colors, emi = p.emissive || [];
+  const pos = new Float32Array(n * 36 * 3), cols = new Float32Array(n * 36 * 3);
+  let k = 0;
+  for (let b = 0; b < n; b++) {
+    const base = b * 24, e = emi[b] ? 1.35 : 1.0;
+    const r = Math.min(1, srgb(col[b*3]) * e), g = Math.min(1, srgb(col[b*3+1]) * e), bl = Math.min(1, srgb(col[b*3+2]) * e);
+    for (const f of FACES) {
+      for (const tri of [[f[0], f[1], f[2]], [f[0], f[2], f[3]]]) {
+        for (const ci of tri) {
+          pos[k] = C[base + ci*3]; pos[k+1] = C[base + ci*3 + 1]; pos[k+2] = C[base + ci*3 + 2];
+          cols[k] = r; cols[k+1] = g; cols[k+2] = bl; k += 3;
+        }
+      }
+    }
+  }
+  if (boxMesh) { scene.remove(boxMesh); boxMesh.geometry.dispose(); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+  geo.computeVertexNormals();
+  boxMesh = new THREE.Mesh(geo, boxMat); boxMesh.castShadow = true; boxMesh.receiveShadow = true;
+  boxMat.side = THREE.DoubleSide;
+  scene.add(boxMesh);
+  // panels (screens, signs, clock...) as textured quads
+  while (panelGroup.children.length) { const m = panelGroup.children.pop(); m.geometry.dispose(); m.material.dispose(); }
+  const waits = [];
+  for (const q of (p.panels || [])) {
+    const t = texFor(q.key, q.url); waits.push(t.ready);
+    const g2 = new THREE.BufferGeometry();
+    const v = q.quad; // tl, tr, br, bl
+    g2.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...v[0], ...v[3], ...v[2], ...v[0], ...v[2], ...v[1]]), 3));
+    g2.setAttribute('uv', new THREE.BufferAttribute(new Float32Array([0,1, 0,0, 1,0, 0,1, 1,0, 1,1]), 2));
+    const m = new THREE.Mesh(g2, new THREE.MeshBasicMaterial({map: t, side: THREE.DoubleSide, toneMapped: false}));
+    m.receiveShadow = false; panelGroup.add(m);
+  }
+  await Promise.all(waits);
+  if (p.ground) {
+    groundMat.color.setRGB(srgb(p.ground[0]), srgb(p.ground[1]), srgb(p.ground[2]));
+    ground.visible = true; catcher.visible = false;
+    scene.fog = new THREE.Fog(0x000000, p.fogNear || 80, p.fogFar || 210);
+  } else {
+    ground.visible = false; catcher.visible = p.shadow !== false; scene.fog = null;
+  }
+  // camera: same projection as the Python engine (focal f, principal point cx, py), orbit by -yaw
+  const pit = p.pitch * Math.PI / 180, D = 62, cp = Math.cos(pit), sp = Math.sin(pit);
+  const ey = p.camH + D * cp * sp, ez = D * cp * cp, yaw = p.yaw;
+  cam.position.set(ez * Math.sin(-yaw) , ey, ez * Math.cos(-yaw));
+  cam.rotation.set(-pit, -yaw, 0);
+  cam.updateMatrixWorld();
+  const f = p.f, W = p.W, H = p.H, near = 1, far = 2000;
+  cam.projectionMatrix.set(
+    2 * f / W, 0, 1 - 2 * p.cx / W, 0,
+    0, 2 * f / H, -(1 - 2 * p.py / H), 0,
+    0, 0, -(far + near) / (far - near), -2 * far * near / (far - near),
+    0, 0, -1, 0);
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  R.render(scene, cam);
+  return cv.toDataURL('image/webp', 0.92);
+};
+window.glReady = true;
+</script></body></html>

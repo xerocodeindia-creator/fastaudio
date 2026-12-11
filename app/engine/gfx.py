@@ -396,7 +396,7 @@ def k_character(img, d, sp, s, t, cues):
         for ox in offs:
             voxel.platform(arr, 540 + ox * scale * math.cos(yaw), base_y + 8, rx=(150 if two else 200) * scale / 28,
                            color=col(sp.get("color"), "green"), a=a)
-        voxel.draw_boxes(arr, boxes, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
+        voxel.draw_boxes(arr, boxes, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14, ground=voxel.SAND)
     img2 = Image.fromarray(arr); d2 = ImageDraw.Draw(img2)
     title_pill(d2, sp.get("title"), t, s)
     for i, ((who, mood, prop, say), ox) in enumerate(zip(specs, offs)):
@@ -460,7 +460,7 @@ def k_impact(img, d, sp, s, t, cues):
         voxel.draw_boxes(arr, env3d.layout(env, t) + cb, cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
     else:
         voxel.platform(arr, 540, 1333, rx=210, color=c, a=1.0)
-        voxel.draw_boxes(arr, cb, cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14)
+        voxel.draw_boxes(arr, cb, cx=540, base_y=1325, scale=30, yaw=yaw_i, pitch=14, ground=voxel.SAND)
     pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
     if rain in ("coins", "notes"):
         for i, (x, ph, sp_, r, a0, spin) in enumerate(_RAIN[11:]):
@@ -536,7 +536,7 @@ def k_stack(img, d, sp, s, t, cues):
         voxel.draw_boxes(arr, env3d.layout(env, t) + boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
     else:
         arr = np.array(img)
-        voxel.draw_boxes(arr, boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18)
+        voxel.draw_boxes(arr, boxes, cx=540, base_y=1250, scale=SC, yaw=YAW, cam_h=9, pitch=18, ground=voxel.SAND)
     pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
     title_pill(d2, sp.get("title"), t, s)
     for i, st in enumerate(stacks):
@@ -874,18 +874,33 @@ def k_set(img, d, sp, s, t, cues):
     yaw = -0.26 + 0.52 * eio(tl / 3.4) + 0.03 * math.sin(tl * 1.7)
     base_y = 1330
     arr = _stage(t)
-    _spot(arr, 540, base_y - 20, 520, 150, a=0.55)
-    ground = [("ground", -300, -0.6, -260, 600, 0.6, 300, (58, 46, 36), 0.0, 0.0)]
-    voxel.draw_boxes(arr, ground, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
-    _spot(arr, 540, base_y - 40, 380, 110, a=0.5)
-    voxel.draw_boxes(arr, boxes, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
-    for p in panels:
-        props.draw_panel(arr, p, max(0.0, tl - 0.35), 540, base_y, scale, yaw, 14, dx=p["_dx"], dy=p["_dy"])
+    cb = []
     if who:
         q = (tl - 0.25) / 0.42
         lift = 14 * (1 - q) ** 2 if 0 <= q < 1 else (14 if q < 0 else 0.7 * math.sin(min(1.0, (q - 1) * 2.2) * math.pi) * math.exp(-(q - 1)))
         cb = voxel.char_boxes(who, sp.get("mood", "explain"), sp.get("hold", ""), t=tl, ph=0.4, ox=-total / 2 + 6, oy=lift, oz=7)
-        voxel.draw_boxes(arr, cb, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
+    if voxel.gl_on():
+        pl = []
+        for p in panels:
+            if p["kind"] == "globe":
+                continue
+            x0, y0, z0 = p["x"] + p["_dx"], p["y"] + p["_dy"], p["z"] + 0.03
+            img_p = props.panel_img(p, max(0.0, tl - 0.35), int(max(64, p["w"] * 40)), int(max(48, p["h"] * 40)))
+            pl.append({"img": img_p, "quad": [[x0, y0 + p["h"], z0], [x0 + p["w"], y0 + p["h"], z0], [x0 + p["w"], y0, z0], [x0, y0, z0]]})
+        voxel.draw_boxes(arr, boxes + cb, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14, panels=pl, ground=voxel.SAND)
+        for p in panels:
+            if p["kind"] == "globe":
+                props.draw_panel(arr, p, max(0.0, tl - 0.35), 540, base_y, scale, yaw, 14, dx=p["_dx"], dy=p["_dy"])
+    else:
+        _spot(arr, 540, base_y - 20, 520, 150, a=0.55)
+        ground = [("ground", -300, -0.6, -260, 600, 0.6, 300, (58, 46, 36), 0.0, 0.0)]
+        voxel.draw_boxes(arr, ground, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
+        _spot(arr, 540, base_y - 40, 380, 110, a=0.5)
+        voxel.draw_boxes(arr, boxes, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
+        for p in panels:
+            props.draw_panel(arr, p, max(0.0, tl - 0.35), 540, base_y, scale, yaw, 14, dx=p["_dx"], dy=p["_dy"])
+        if cb:
+            voxel.draw_boxes(arr, cb, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
     im2 = Image.fromarray(arr); d2 = ImageDraw.Draw(im2)
     title_pill(d2, sp.get("title"), t, s)
     tc = cues[0] if cues else s + 0.7
