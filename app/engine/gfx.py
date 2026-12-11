@@ -8,7 +8,7 @@ import numpy as np, cv2
 from PIL import Image, ImageDraw
 from .render import W, H, font, FB, FX, FS, ease, eout, eio
 
-KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map", "impact", "stack", "cta", "logo", "versus", "photo")
+KINDS = ("headline", "number", "compare", "line", "percent", "list", "character", "map", "impact", "stack", "cta", "logo", "versus", "photo", "set")
 BG = (11, 11, 11)
 WHT = (245, 245, 245); GRY = (150, 156, 166); DIM = (70, 72, 78); CARD = (22, 23, 26); PILL = (40, 40, 42)
 COL = {"green": (34, 197, 120), "red": (255, 77, 94), "gold": (255, 194, 75), "grey": (154, 163, 175),
@@ -781,7 +781,141 @@ def k_photo(img, d, sp, s, t, cues):
     return img
 
 
-DRAW = {"cta": k_cta, "impact": k_impact, "stack": k_stack, "character": k_character, "map": k_map, "headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list, "logo": k_logo, "versus": k_versus, "photo": k_photo}
+# ---------- set: the thing the script talks about, as a 3D prop on a lit stage (FSSAI building, ATM, data center...) ----------
+_GROUND = {}
+
+
+def _stage(t):
+    """Black world with a dim horizon glow and a warm-lit floor (mostly black, never empty)."""
+    if "bg" not in _GROUND:
+        g = np.zeros((H, W, 3), np.uint8)
+        yy = np.arange(H)[:, None].astype(np.float32)
+        hz = 1010.0
+        sky = np.clip(1 - np.abs(yy - hz) / 520.0, 0, 1) ** 2
+        g[:] = (np.array([18, 22, 44], np.float32)[None, :] * sky).astype(np.uint8)[:, None, :]
+        _GROUND["bg"] = g
+    arr = _GROUND["bg"].copy()
+    return arr
+
+
+def _spot(arr, cx, cy, rx, ry, color=(255, 196, 120), a=0.35):
+    key = ("spot", int(cx), int(cy), int(rx), int(ry), color)
+    if key not in _GROUND:
+        lay = np.zeros((H // 4, W // 4, 3), np.uint8)
+        cv2.ellipse(lay, (int(cx / 4), int(cy / 4)), (int(rx / 4), int(ry / 4)), 0, 0, 360, color, -1, cv2.LINE_AA)
+        lay = cv2.GaussianBlur(lay, (0, 0), 15)
+        _GROUND[key] = cv2.resize(lay, (W, H), interpolation=cv2.INTER_LINEAR)
+    cv2.addWeighted(arr, 1.0, _GROUND[key], a, 0, dst=arr)
+
+
+def _fx_overlay(d, fx, x, y, t, tc):
+    p = ease((t - tc) / 0.3)
+    if p <= 0 or not fx:
+        return
+    if fx == "x":
+        r = 120 * (1.4 - 0.4 * eout((t - tc) / 0.25))
+        w = int(26 * p)
+        d.line((x - r, y - r, x + r, y + r), fill=mixc(COL["red"], p), width=w)
+        d.line((x - r, y + r, x + r, y - r), fill=mixc(COL["red"], p), width=w)
+    elif fx == "error":
+        b = 8 * math.sin(t * 6)
+        r = 70
+        d.polygon([(x, y - r + b), (x + r * 1.1, y + r * 0.8 + b), (x - r * 1.1, y + r * 0.8 + b)], fill=mixc((240, 190, 30), p), outline=mixc((40, 30, 0), p))
+        d.text((x, y + 18 + b), "!", font=font(FX, 90), fill=mixc((30, 20, 0), p), anchor="mm")
+    elif fx == "check":
+        r = 70
+        d.ellipse((x - r, y - r, x + r, y + r), fill=mixc(COL["green"], p))
+        d.line((x - r * 0.45, y, x - r * 0.1, y + r * 0.38, x + r * 0.5, y - r * 0.35), fill=mixc(WHT, p), width=16, joint="curve")
+    elif fx == "lock":
+        b = 6 * math.sin(t * 4)
+        d.rounded_rectangle((x - 60, y - 20 + b, x + 60, y + 70 + b), 14, fill=mixc((240, 190, 40), p))
+        d.arc((x - 40, y - 80 + b, x + 40, y + 20 + b), 180, 360, fill=mixc((240, 190, 40), p), width=16)
+    elif fx in ("up", "down"):
+        up = fx == "up"; c = COL["green"] if up else COL["red"]
+        k = (t - tc) % 1.0
+        oy = (-40 if up else 40) * k
+        pts = [(x, y - 70 + oy), (x + 60, y + oy), (x + 22, y + oy), (x + 22, y + 70 + oy), (x - 22, y + 70 + oy), (x - 22, y + oy), (x - 60, y + oy)]
+        if not up:
+            pts = [(px, 2 * y - py + 2 * oy) for px, py in pts]
+        d.polygon(pts, fill=mixc(c, p))
+
+
+def k_set(img, d, sp, s, t, cues):
+    from . import props, voxel
+    tl = t - s
+    names = sp.get("set") or sp.get("prop") or "govt"
+    names = names if isinstance(names, list) else [names]
+    items = [n for n in (props.name(n) for n in names[:3]) if n]
+    if not items:
+        items = ["govt"]
+    who = sp.get("who")
+    # layout along x
+    widths = {"govt": 34, "bank": 30, "atm": 11, "phone": 12, "laptop": 16, "datacenter": 30, "clock": 22, "factory": 32, "shop": 24,
+              "tower": 14, "house": 18, "truck": 22, "scooter": 15, "safe": 16, "product": 12, "cart": 18, "billboard": 22, "court": 34,
+              "gold": 20, "globe": 16, "crowd": 40, "trophy": 12, "warehouse": 34, "car": 15}
+    total = sum(widths.get(n, 20) for n in items) + 6 * (len(items) - 1) + (12 if who else 0)
+    x = -total / 2 + (12 if who else 0)
+    boxes, panels = [], []
+    for i, n in enumerate(items):
+        wdt = widths.get(n, 20)
+        cxp = x + wdt / 2
+        q = (tl - 0.12 * i) / 0.5
+        lift = 22 * (1 - q) ** 2 if 0 <= q < 1 else (22 if q < 0 else 0.8 * math.sin(min(1.0, (q - 1) * 2.5) * math.pi) * math.exp(-(q - 1)))
+        spi = dict(sp); spi.pop("who", None)
+        if i > 0:
+            spi["label"] = sp.get(f"label{i + 1}", "" if n not in ("govt", "court", "bank") else sp.get("label"))
+            spi["screen"] = sp.get(f"screen{i + 1}", sp.get("screen"))
+        bx, pn = props.PROPS[n](spi, max(0.0, tl - 0.3))
+        boxes += [(b[0] + f"_{i}", b[1] + cxp, b[2] + lift, b[3], b[4], b[5], b[6], b[7], b[8], b[9]) for b in bx]
+        panels += [dict(p, _dx=cxp, _dy=lift) for p in pn]
+        x += wdt + 6
+    span = max(total, 30)
+    scale = min(38.0, 860.0 / span) * (1 + 0.10 * eio(tl / 3.0))
+    yaw = -0.26 + 0.52 * eio(tl / 3.4) + 0.03 * math.sin(tl * 1.7)
+    base_y = 1330
+    arr = _stage(t)
+    _spot(arr, 540, base_y - 20, 520, 150, a=0.55)
+    ground = [("ground", -300, -0.6, -260, 600, 0.6, 300, (58, 46, 36), 0.0, 0.0)]
+    voxel.draw_boxes(arr, ground, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
+    _spot(arr, 540, base_y - 40, 380, 110, a=0.5)
+    voxel.draw_boxes(arr, boxes, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
+    for p in panels:
+        props.draw_panel(arr, p, max(0.0, tl - 0.35), 540, base_y, scale, yaw, 14, dx=p["_dx"], dy=p["_dy"])
+    if who:
+        q = (tl - 0.25) / 0.42
+        lift = 14 * (1 - q) ** 2 if 0 <= q < 1 else (14 if q < 0 else 0.7 * math.sin(min(1.0, (q - 1) * 2.2) * math.pi) * math.exp(-(q - 1)))
+        cb = voxel.char_boxes(who, sp.get("mood", "explain"), sp.get("hold", ""), t=tl, ph=0.4, ox=-total / 2 + 6, oy=lift, oz=7)
+        voxel.draw_boxes(arr, cb, cx=540, base_y=base_y, scale=scale, yaw=yaw, pitch=14)
+    im2 = Image.fromarray(arr); d2 = ImageDraw.Draw(im2)
+    title_pill(d2, sp.get("title"), t, s)
+    tc = cues[0] if cues else s + 0.7
+    fx = sp.get("fx")
+    if fx in ("x", "check", "error", "lock", "up", "down"):
+        _fx_overlay(d2, fx, 540 + (60 if who else 0), base_y - 14 * scale * (1 if fx != "x" else 0.6), t, tc)
+    if fx in ("fire", "smoke"):
+        top = props.project([(sum(widths.get(n, 20) for n in items[:1]) / 2 - total / 2 + (12 if who else 0) + (11 if items[0] == "factory" else 0), 20 if items[0] == "factory" else 14, -7)],
+                            540, base_y, scale, yaw, pitch=14)[0]
+        smoke_x, smoke_y = float(top[0]), float(top[1])
+        for k in range(26):
+            ph = (tl * 0.9 + k * 0.137) % 1.0
+            px = smoke_x + math.sin(k * 7.1) * 40 + ph * 120 + math.sin(tl * 2 + k) * 14
+            py = smoke_y - ph * 420
+            r = 18 + ph * 50
+            c = (255, 120 + int(80 * (1 - ph)), 40) if fx == "fire" and ph < 0.4 else (90, 90, 96)
+            d2.ellipse((px - r, py - r, px + r, py + r), fill=mixc(c, (1 - ph) * 0.8))
+    if fx == "coins":
+        for (x0, y0, spd, r, a0, sp_) in _RAIN:
+            yy = y0 * 400 + (t - s) * spd
+            if -60 < yy < 1500:
+                _coin(d2, x0, yy, r, a0 + (t - s) * sp_, 1.0)
+    if who and sp.get("say"):
+        tb = cues[1] if len(cues) > 1 else s + 0.7
+        sx = 540 + (-total / 2 + 6) * scale * math.cos(yaw)
+        _bubble(d2, sx + 60, base_y - 20.5 * scale, sp.get("say"), ease((t - tb) / 0.3), sx + 20)
+    return np.array(im2)
+
+
+DRAW = {"cta": k_cta, "impact": k_impact, "stack": k_stack, "character": k_character, "map": k_map, "headline": k_headline, "number": k_number, "compare": k_compare, "line": k_line, "percent": k_percent, "list": k_list, "logo": k_logo, "versus": k_versus, "photo": k_photo, "set": k_set}
 
 
 def frame(kind, spec, s, t, cues):
@@ -807,6 +941,8 @@ def cue_words(kind, spec):
         return [spec.get("word"), spec.get("word2")] if spec.get("who2") else [spec.get("word")]
     if kind == "stack":
         return [x.get("word") for x in spec.get("stacks", [])[:3]]
+    if kind == "set":
+        return [spec.get("word"), spec.get("word2")]
     if kind == "map":
         from . import map3d
         return map3d.cue_words(spec)

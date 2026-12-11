@@ -134,6 +134,8 @@ def refs(script):
         k = sc.get("kind")
         if k in ("logo", "photo"):
             out.append(g.get("img") or g.get("logo") or (f"search:{g['name']} logo" if k == "logo" and g.get("name") else None))
+        elif k == "set" and (g.get("logo") or (g.get("label") and ("tower" in str(g.get("set"))))):
+            out.append(g.get("logo") or f"search:{g['label']} logo")
         elif k == "versus":
             for side in ("left", "right"):
                 s = g.get(side) or {}

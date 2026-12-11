@@ -85,3 +85,33 @@ or as a search (`"search:Meesho logo"`). If nothing is found the card shows the 
 - NEVER use `photo` for a real person's face (no Ambani, no Bhavish Aggarwal photos). Show people as voxel `character` scenes with a name `say` bubble instead.
 - No images from news sites, Google or Instagram: only Wikimedia Commons.
 - Case-study scripts: use 2-4 logo/versus/photo scenes, still mixed with data scenes, characters and the `impact` hook.
+
+### `set`: show the THING the script talks about (most important for engagement)
+
+Ashish: "Jab FSSAI ki baat ho rahi hai to FSSAI ki building dikhni chahiye." Black background stays, but every reel needs
+real objects from the story. A `set` scene puts 1-3 voxel 3D props on a lit stage, optionally with a character and an effect.
+
+Props (`set`): govt (sarkari building: FSSAI, RBI, SEBI, ministry, tax office), court, bank, atm, phone, laptop, datacenter,
+clock (clock + calendar), factory, shop, tower (company HQ with its real logo), house, truck, scooter, car, safe (vault),
+product (a pack / box with the brand name, e.g. MAGGI), cart (shopping), billboard (big screen / news / post), gold,
+globe, crowd, trophy, warehouse.
+
+```json
+{"text":"FSSAI ne Maggi pe ban laga diya", "kind":"set", "gfx":{"set":"govt","label":"FSSAI","fx":"x","who":"uncle","mood":"angry","title":"Ban","word":"ban"}}
+{"text":"ATM band, online banking band", "kind":"set", "gfx":{"set":["bank","atm"],"label":"SBI","screen":{"title":"ERROR","x":true},"fx":"error","word":"band"}}
+{"text":"Social media pe likha gaya", "kind":"set", "gfx":{"set":"billboard","screen":{"title":"BREAKING","lines":["Japan banks collapse!"],"stamp":"FAKE"},"word":"likha"}}
+{"text":"6 November dopahar dedh baje", "kind":"set", "gfx":{"set":"clock","time":"1:30","month":"NOV","day":"6"}}
+{"text":"UPI payment fail ho gaya", "kind":"set", "gfx":{"set":"phone","screen":{"title":"UPI","lines":["Rs 20","Payment failed"],"x":true},"who":"riya","mood":"shock"}}
+{"text":"Nestle ki factory mein", "kind":"set", "gfx":{"set":"factory","label":"NESTLE","fx":"smoke"}}
+{"text":"Ola ka scooter", "kind":"set", "gfx":{"set":"scooter","color":"green","fx":"down","who":"bhaiya","mood":"sad"}}
+```
+
+- `label`: text on the building sign / pack / truck (short, CAPS). For a 2nd/3rd prop use `label2`, `label3`.
+- `screen` (atm, phone, laptop, billboard): `title`, `lines` (types in one by one), `x` / `check` (big mark), `stamp` ("FAKE", "BAN", "SOLD").
+- `fx`: `x` (red cross on cue word), `error` (warning sign), `check`, `lock`, `up`, `down` (arrows), `smoke`, `fire`, `coins` (raining coins).
+- `who` + `mood` + `say`: a character stands next to the props (optional). `word` = when the fx lands, `word2` = when the bubble pops.
+
+RULES for infographic reels (the website rejects scripts that break them):
+- At least 3 `set` scenes: every concrete thing the voice names (a regulator, company, bank, product, place, phone screen, date) gets its prop.
+- Max 4 `character` scenes; never 3 scenes of the same kind in a row (except `set`).
+- Mix: impact hook → set / map / data / set / character / stack / set ... → cta. A plain character on black is the LAST choice, not the default.

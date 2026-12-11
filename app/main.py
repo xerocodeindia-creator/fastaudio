@@ -273,6 +273,24 @@ def _validate(d):
             raise HTTPException(400, f"Scene {i + 1} mein {nw} shabd hain. Har 2-3 second mein visual badalna zaroori hai: ek graphic scene mein max 8 shabd, ise do scene mein todo")
         if x.get("kind", "image") not in ok_kinds:
             raise HTTPException(400, f"Scene {i + 1}: kind '{x.get('kind')}' nahi chalega. Chalne wale: {', '.join(ok_kinds)}")
+    sc = d.get("scenes", [])
+    if sc and not any(x.get("kind", "image") == "image" for x in sc):
+        from .engine import props
+        kinds = [x.get("kind") for x in sc]
+        for i, x in enumerate(sc):
+            if x.get("kind") == "set":
+                g = x.get("gfx") or {}
+                nm = g.get("set") or g.get("prop")
+                for n in (nm if isinstance(nm, list) else [nm]):
+                    if not props.name(n):
+                        raise HTTPException(400, f"Scene {i + 1}: set '{n}' nahi hai. Chalne wale: {', '.join(props.PROPS)}")
+        if kinds.count("set") < 3:
+            raise HTTPException(400, "Kam se kam 3 'set' scene chahiye: jis cheez ki baat ho rahi hai (FSSAI building, bank, ATM, factory, phone screen...) wo 3D mein dikhao, sirf character + text nahi")
+        if kinds.count("character") > 4:
+            raise HTTPException(400, "Character scenes bahut zyada hain (max 4). Baaki jagah 'set' props, map, stack ya data scenes use karo")
+        for i in range(2, len(kinds)):
+            if kinds[i] == kinds[i - 1] == kinds[i - 2] and kinds[i] not in ("set",):
+                raise HTTPException(400, f"Scene {i - 1}-{i + 1}: teen '{kinds[i]}' scene lagatar hain. Video boring lagegi, beech mein alag kind daalo")
     tail = " ".join(re.sub(r"\[[^\]]*\]", " ", d["voice_text"]).lower().split()[-25:])
     if not re.search(r"comment|likho|follow|save kar|share kar|batao", tail):
         raise HTTPException(400, "Script ke end mein CTA chahiye (jaise 'comment karo <keyword>' ya 'haan ya na likho')")
