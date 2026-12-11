@@ -136,8 +136,8 @@ def _ist_now():
 
 
 def _auto_tick():
-    if db.get_setting("ig_auto", "0") != "1":
-        return
+    if db.get_setting("ig_auto", "0") != "1" or not all(creds()):
+        return   # waits silently until Ashish connects Instagram
     times = [t.strip() for t in (db.get_setting("ig_auto_times", "") or "").split(",") if t.strip()]
     now = _ist_now(); today = now.date().isoformat()
     for t in times:

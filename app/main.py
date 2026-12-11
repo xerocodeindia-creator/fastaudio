@@ -161,7 +161,7 @@ async def save_settings(request: Request, _=Depends(user)):
         db.set_setting("ig_auto", "1" if b["ig_auto"] else "0")
     if "ig_auto_times" in b:
         ts = [t.strip() for t in str(b["ig_auto_times"]).split(",") if re.fullmatch(r"\d{1,2}:\d{2}", t.strip())]
-        db.set_setting("ig_auto_times", ",".join(f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in ts[:6]))
+        db.set_setting("ig_auto_times", ",".join(f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in ts[:24]))
     if b.get("tg_token"):
         t = str(b["tg_token"]).strip()
         if not re.fullmatch(r"\d+:[\w-]{30,}", t):
@@ -546,6 +546,17 @@ async def render(sid: int, kind: str = Form("preview"), images: UploadFile = Fil
                 (sid, "final" if kind == "final" else "preview", "queued", "queued", time.time(), zp, vp))
     worker.enqueue(jid)
     return {"ok": True, "job": jid}
+
+
+@app.post("/api/autopost")
+async def autopost(request: Request, _=Depends(user_or_api)):
+    """Daily Instagram auto-post slots (India time). Posts only once Instagram is connected."""
+    b = await request.json()
+    ts = [t.strip() for t in str(b.get("times", "")).split(",") if re.fullmatch(r"\d{1,2}:\d{2}", t.strip())]
+    db.set_setting("ig_auto", "1" if b.get("on") else "0")
+    if ts:
+        db.set_setting("ig_auto_times", ",".join(f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in ts[:24]))
+    return {"ok": True, "on": db.get_setting("ig_auto"), "times": db.get_setting("ig_auto_times")}
 
 
 # ---------- Telegram bot ----------
