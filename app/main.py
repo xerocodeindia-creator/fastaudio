@@ -293,7 +293,21 @@ def _validate(d):
         if x.get("kind", "image") not in ok_kinds:
             raise HTTPException(400, f"Scene {i + 1}: kind '{x.get('kind')}' nahi chalega. Chalne wale: {', '.join(ok_kinds)}")
     sc = d.get("scenes", [])
-    if sc and not any(x.get("kind", "image") == "image" for x in sc):
+    if str(d.get("style", "")).lower() == "infographic":
+        kinds = [x.get("kind") for x in sc]
+        bad = [i + 1 for i, k in enumerate(kinds) if k in ("image", "character", "set", "impact", "stack", "photo")]
+        if bad:
+            raise HTTPException(400, f"Sirf-infographic reel: scene {bad} mein 3D/image kind hai. Sirf number, line, percent, compare, info, versus, list, headline, map, logo, cta")
+        if kinds and kinds[0] in ("headline", "list", "cta"):
+            raise HTTPException(400, "Sirf-infographic reel ka pehla scene text nahi, ek animated graphic ho (number, line, percent, compare, info, map)")
+        if kinds.count("headline") > 2:
+            raise HTTPException(400, "Max 2 headline scenes")
+        for i in range(2, len(kinds)):
+            if kinds[i] == kinds[i - 1] == kinds[i - 2]:
+                raise HTTPException(400, f"Scene {i - 1}-{i + 1}: teen '{kinds[i]}' scene lagatar hain")
+        if kinds and kinds[-1] != "cta":
+            raise HTTPException(400, "Aakhri scene 'cta' hona chahiye")
+    elif sc and not any(x.get("kind", "image") == "image" for x in sc):
         from .engine import props
         kinds = [x.get("kind") for x in sc]
         for i, x in enumerate(sc):

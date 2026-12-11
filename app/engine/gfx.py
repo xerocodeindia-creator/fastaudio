@@ -602,10 +602,22 @@ def k_cta(img, d, sp, s, t, cues):
     a = eout(tl / 0.4)
     q = tl / 0.42
     lift = 14 * (1 - q) ** 2 if q < 1 else 0.6 * math.sin(min(1.0, (q - 1) * 2.2) * math.pi) * math.exp(-(q - 1))
-    voxel.platform(arr, 540, 1108, rx=170, color=c, a=a)
-    voxel.draw_boxes(arr, voxel.char_boxes(sp.get("who", "riya"), sp.get("mood", "happy"), "", t=tl, oy=lift), cx=540, base_y=1100,
-                     scale=22, yaw=-0.35 + 0.7 * eio(tl / 2.5), pitch=14)
-    pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
+    if str(sp.get("who", "riya")).lower() == "none":
+        pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
+        pb = eout(tl / 0.45); pr = (88 + 10 * math.sin(tl * 4)) * (0.4 + 0.6 * pb)
+        for r_i in range(3):
+            ph = (tl * 0.6 + r_i / 3) % 1
+            rr = pr + ph * 150
+            d2.ellipse((540 - rr, 880 - rr, 540 + rr, 880 + rr), outline=mixc(c, (1 - ph) * 0.55 * pb), width=5)
+        _comment_icon(d2, 540, 872, pr, mixc(c, pb), w=12)
+        for j in range(3):
+            dp = ease((tl - 0.35 - j * 0.12) / 0.2) * (0.6 + 0.4 * abs(math.sin(tl * 3 + j)))
+            d2.ellipse((540 - 44 + j * 44 - 11, 860 - 11, 540 - 44 + j * 44 + 11, 860 + 11), fill=mixc(c, dp))
+    else:
+        voxel.platform(arr, 540, 1108, rx=170, color=c, a=a)
+        voxel.draw_boxes(arr, voxel.char_boxes(sp.get("who", "riya"), sp.get("mood", "happy"), "", t=tl, oy=lift), cx=540, base_y=1100,
+                         scale=22, yaw=-0.35 + 0.7 * eio(tl / 2.5), pitch=14)
+        pil = Image.fromarray(arr); d2 = ImageDraw.Draw(pil)
     # comment button
     tb = s + 0.45
     if t >= tb:
