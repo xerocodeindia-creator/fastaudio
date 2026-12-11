@@ -1,7 +1,7 @@
 import re
 import hashlib, hmac, json, os, secrets, time, shutil, datetime
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File, Form, Depends
-from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, RedirectResponse, HTMLResponse
 from . import db, worker, transcribe
 from .engine import pipeline
 
@@ -133,7 +133,11 @@ def get_settings(_=Depends(user)):
             "ig_user_id": db.get_setting("ig_user_id", ""), "ig_token_set": bool(db.get_setting("ig_token", "")),
             "ig_auto": db.get_setting("ig_auto", "0") == "1", "ig_auto_times": db.get_setting("ig_auto_times", "10:00,19:00"),
             "tg_token_set": bool(db.get_setting("tg_token", "")), "tg_linked": bool(db.get_setting("tg_chat_id", "")),
-            "tg_notify": db.get_setting("tg_notify", "1") == "1"}
+            "tg_notify": db.get_setting("tg_notify", "1") == "1",
+            "yt_client_id": db.get_setting("yt_client_id", ""), "yt_secret_set": bool(db.get_setting("yt_client_secret", "")),
+            "yt_connected": bool(db.get_setting("yt_refresh", "")), "yt_channel": db.get_setting("yt_channel", ""),
+            "yt_auto": db.get_setting("yt_auto", "0") == "1", "yt_auto_times": db.get_setting("yt_auto_times", "12:30,19:30"),
+            "yt_privacy": db.get_setting("yt_privacy", "public"), "yt_redirect": "https://reels.thetask.tech/api/youtube/callback"}
 
 
 @app.post("/api/settings")
@@ -162,6 +166,21 @@ async def save_settings(request: Request, _=Depends(user)):
     if "ig_auto_times" in b:
         ts = [t.strip() for t in str(b["ig_auto_times"]).split(",") if re.fullmatch(r"\d{1,2}:\d{2}", t.strip())]
         db.set_setting("ig_auto_times", ",".join(f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in ts[:24]))
+    if "yt_client_id" in b:
+        v = str(b["yt_client_id"]).strip()
+        if v != db.get_setting("yt_client_id", ""):
+            db.set_setting("yt_client_id", v); db.set_setting("yt_refresh", "")
+    if b.get("yt_client_secret"):
+        db.set_setting("yt_client_secret", str(b["yt_client_secret"]).strip())
+    if "yt_auto" in b:
+        db.set_setting("yt_auto", "1" if b["yt_auto"] else "0")
+    if "yt_auto_times" in b:
+        ts = [t.strip() for t in str(b["yt_auto_times"]).split(",") if re.fullmatch(r"\d{1,2}:\d{2}", t.strip())]
+        db.set_setting("yt_auto_times", ",".join(f"{int(t.split(':')[0]):02d}:{t.split(':')[1]}" for t in ts[:24]))
+    if b.get("yt_privacy") in ("public", "unlisted", "private"):
+        db.set_setting("yt_privacy", b["yt_privacy"])
+    if b.get("yt_unlink"):
+        db.set_setting("yt_refresh", ""); db.set_setting("yt_channel", "")
     if b.get("tg_token"):
         t = str(b["tg_token"]).strip()
         if not re.fullmatch(r"\d+:[\w-]{30,}", t):
@@ -564,6 +583,67 @@ async def autopost(request: Request, _=Depends(user_or_api)):
     return {"ok": True, "on": db.get_setting("ig_auto"), "times": db.get_setting("ig_auto_times")}
 
 
+# ---------- YouTube Shorts upload ----------
+@app.get("/api/youtube/auth")
+def yt_auth(_=Depends(user)):
+    from . import youtube
+    try:
+        return RedirectResponse(youtube.auth_url())
+    except RuntimeError as e:
+        return HTMLResponse(f"<p style='font:18px sans-serif;padding:30px'>{e}</p>")
+
+
+@app.get("/api/youtube/callback")
+def yt_callback(code: str = "", state: str = "", error: str = ""):
+    from . import youtube
+    if error:
+        return HTMLResponse(f"<p style='font:18px sans-serif;padding:30px'>YouTube judna cancel hua ({error}). <a href='/'>Wapas</a></p>")
+    try:
+        youtube.finish_auth(code, state)
+    except Exception as e:  # noqa: BLE001
+        return HTMLResponse(f"<p style='font:18px sans-serif;padding:30px'>Nahi jud paaya: {e} <a href='/'>Wapas</a></p>")
+    return HTMLResponse("<p style='font:20px sans-serif;padding:30px'>✅ YouTube jud gaya! <a href='/'>Website par wapas jao</a></p>")
+
+
+@app.post("/api/scripts/{sid}/youtube")
+async def yt_post(sid: int, request: Request, _=Depends(user_or_api)):
+    from . import youtube
+    b = await request.json()
+    if not youtube.connected():
+        raise HTTPException(400, "Pehle Settings mein YouTube jodo")
+    when = None
+    if b.get("when"):
+        try:
+            dt = datetime.datetime.fromisoformat(str(b["when"])[:16])
+            when = (dt - datetime.timedelta(hours=5, minutes=30)).replace(tzinfo=datetime.timezone.utc).timestamp()
+        except ValueError:
+            raise HTTPException(400, "Time samajh nahi aaya")
+    try:
+        pid = youtube.enqueue(sid, when, title=b.get("title"), description=b.get("description"))
+    except RuntimeError as e:
+        raise HTTPException(400, str(e))
+    return {"ok": True, "post": pid}
+
+
+@app.get("/api/yt_posts")
+def yt_posts(script_id: int = 0, _=Depends(user_or_api)):
+    sql, args = "select id,script_id,title,status,when_ts,created,url,error,auto from yt_posts", []
+    if script_id:
+        sql += " where script_id=?"; args.append(script_id)
+    return [dict(r) for r in db.q(sql + " order by id desc limit 100", args)]
+
+
+@app.post("/api/yt_posts/{pid}/{action}")
+def yt_post_action(pid: int, action: str, _=Depends(user_or_api)):
+    if action == "cancel":
+        db.ex("update yt_posts set status='cancelled' where id=? and status='queued'", (pid,))
+    elif action == "retry":
+        db.ex("update yt_posts set status='queued', error=null, when_ts=? where id=? and status='error'", (time.time(), pid))
+    else:
+        raise HTTPException(400)
+    return {"ok": True}
+
+
 # ---------- Telegram bot ----------
 @app.get("/api/telegram/link")
 def tg_link(_=Depends(user)):
@@ -754,6 +834,7 @@ def tx_del(tid: int, _=Depends(user)):
 def _start():
     worker.start()
     transcribe.start()
-    from . import instagram, telegram
+    from . import instagram, telegram, youtube
     instagram.start()
     telegram.start()
+    youtube.start()

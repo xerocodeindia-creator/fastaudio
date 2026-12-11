@@ -181,8 +181,9 @@ async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+i
   <div class="card warnbox" id="edNote" hidden>Badlav save ho gaye. <button class="btn sm" id="edPv">▶ Dobara preview banao</button></div>`,st>=3)}
  ${sec(5,'Instagram par post karo','Caption copy karo, post karke mark karo',`${post.cover_text?`<p class="msg">Cover pe likho: <b>${esc(post.cover_text)}</b></p>`:''}<div class="script">${esc((post.caption||'')+'\n\n'+(post.hashtags||[]).join(' '))}</div>
   <div class="row" style="margin-top:8px"><button class="btn sec sm" id="cpP">Caption copy</button>${post.yt_title?`<button class="btn sec sm" id="cpY">YouTube title copy</button>`:''}<button class="btn sm" id="posted">${s.status==='posted'?'✓ Post ho gaya':'Post kar diya ✓'}</button></div>
-  <div id="igbox" class="card" style="margin-top:14px"><p class="msg">Load ho raha hai...</p></div>`,st>=4)}`;
- igBox(id,d);
+  <div id="igbox" class="card" style="margin-top:14px"><p class="msg">Load ho raha hai...</p></div>
+  <div id="ytbox" class="card" style="margin-top:14px"><p class="msg">Load ho raha hai...</p></div>`,st>=4)}`;
+ igBox(id,d); ytBox(id,d);
  $('#back').onclick=()=>go('scripts');$('#cpS').onclick=()=>copy(d.voice_text);
  $('#moreB').onclick=e=>{e.stopPropagation();$('#menu').hidden=!$('#menu').hidden};document.addEventListener('click',()=>{const m=$('#menu');if(m)m.hidden=true},{once:true});
  M.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>copy(b.dataset.cp));
@@ -278,6 +279,25 @@ async function igBox(id,d){const B=$('#igbox');if(!B)return;
  B.querySelectorAll('[data-pr]').forEach(b=>b.onclick=async()=>{await api('/api/posts/'+b.dataset.pr+'/retry',{method:'POST'});igBox(id,d)});
  if(posts.some(p=>['queued','posting'].includes(p.status)&&p.when_ts*1000<Date.now()+60000)){clearTimeout(window._igt);window._igt=setTimeout(()=>{if(view==='detail')igBox(id,d)},10000)}}
 
+// ---------- YouTube Shorts ----------
+async function ytBox(id,d){const B=$('#ytbox');if(!B)return;
+ const [set,posts]=await Promise.all([api('/api/settings'),api('/api/yt_posts?script_id='+id)]);
+ const ST={queued:'⏳ Line mein',posting:'📤 Upload ho raha hai...',posted:'✅ YouTube par upload ho gaya',error:'❌ Fail',cancelled:'Cancel kiya'};
+ const ist=ts=>new Date(ts*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+ const list=posts.map(p=>`<div class="row" style="justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span>${ST[p.status]||p.status}${p.status==='queued'?' · '+ist(p.when_ts):''}${p.error?`<br><small style="color:#f66">${esc(p.error)}</small>`:''}</span>
+  <span>${p.url?`<a class="btn sec sm" href="${esc(p.url)}" target="_blank" rel="noopener">Dekho</a>`:''}${p.status==='queued'?`<button class="btn sec sm" data-yc="${p.id}">Cancel</button>`:''}${p.status==='error'?`<button class="btn sm" data-yr="${p.id}">Dobara bhejo</button>`:''}</span></div>`).join('');
+ const busy=posts.some(p=>['queued','posting','posted'].includes(p.status));
+ if(!set.yt_connected){B.innerHTML=`<b>▶ YouTube Shorts par upload</b><p class="msg">Pehle Settings mein YouTube jodo, phir yahin se ek click mein upload hoga.</p><button class="btn sm" id="ytSet">Settings kholo</button>`;$('#ytSet').onclick=()=>go('settings');return}
+ B.innerHTML=`<b>▶ YouTube Shorts par upload</b>${list?`<div style="margin-top:8px">${list}</div>`:''}
+  ${busy?'':`<div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn" id="ytNow">▶ Abhi upload karo</button>
+  <input type="datetime-local" id="ytWhen"><button class="btn sec" id="ytLater">⏰ Is time par</button></div><p class="msg">Title, description, hashtags script se apne aap jaayenge (#Shorts ke saath).</p>`}`;
+ const send=async when=>{if(!confirm(when?`Ye video ${when.replace('T',' ')} par YouTube par jaayegi. Theek hai?`:'Ye video abhi YouTube par upload hogi. Theek hai?'))return;
+  try{await api(`/api/scripts/${id}/youtube`,{method:'POST',body:JSON.stringify({when:when||null})});toast(when?'Time set ho gaya':'Upload shuru');ytBox(id,d);setTimeout(()=>ytBox(id,d),20000)}catch(e){alert(e.message)}};
+ if($('#ytNow'))$('#ytNow').onclick=()=>send(null);
+ if($('#ytLater'))$('#ytLater').onclick=()=>{const v=$('#ytWhen').value;if(!v){alert('Pehle date aur time chuno');return}send(v)};
+ B.querySelectorAll('[data-yc]').forEach(b=>b.onclick=async()=>{await api('/api/yt_posts/'+b.dataset.yc+'/cancel',{method:'POST'});ytBox(id,d)});
+ B.querySelectorAll('[data-yr]').forEach(b=>b.onclick=async()=>{await api('/api/yt_posts/'+b.dataset.yr+'/retry',{method:'POST'});ytBox(id,d)});}
+
 // ---------- settings ----------
 async function settings(){const M=$('#main');const [s,chs1]=await Promise.all([api('/api/settings'),api('/api/channels')]);const chs=chs1.filter(c=>c.active);
  let voices=null,vErr='';if(s.elevenlabs_key_set){try{voices=await api('/api/voices')}catch(e){vErr=e.message}}
@@ -311,6 +331,20 @@ async function settings(){const M=$('#main');const [s,chs1]=await Promise.all([a
   <label style="margin-top:12px;display:flex;gap:10px;align-items:center"><input type="checkbox" id="igAuto" style="width:20px;height:20px;flex:none" ${s.ig_auto?'checked':''}> Roz apne aap post karo (jo video ready hai, purani wali pehle)</label>
   <label>Kis time (India time, comma se alag)</label><input id="igTimes" value="${esc(s.ig_auto_times||'10:00,19:00')}" placeholder="10:00,19:00">
   <div class="row" style="margin-top:10px"><button class="btn sm" id="igSave">Save</button></div></div>
+ <div class="card"><h3>3b · YouTube Shorts auto-upload</h3><p class="msg">Ek baar jodo, phir video seedha website se YouTube Shorts par jaayegi.</p>
+  <div class="row">${s.yt_connected?`<span class="pill approved">✓ YouTube juda hai${s.yt_channel?': '+esc(s.yt_channel):''}</span>`:'<span class="pill new">Abhi nahi juda</span>'}</div>
+  <details style="margin-top:8px"><summary class="msg"><b>Kaise jodna hai? (ek baar, ~10 minute)</b></summary><ol class="msg" style="padding-left:18px">
+   <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> par naya project banao (naam: Reel Studio).</li>
+   <li><a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">YouTube Data API v3</a> kholo → <b>Enable</b>.</li>
+   <li><b>APIs &amp; Services → OAuth consent screen</b>: External, app name Reel Studio, apna email. <b>Test users</b> mein wahi Gmail daalo jiska YouTube channel hai.</li>
+   <li><b>Credentials → Create credentials → OAuth client ID</b> → type <b>Web application</b>. Authorized redirect URI mein ye daalo:<br><code style="user-select:all">${esc(s.yt_redirect)}</code></li>
+   <li>Jo <b>Client ID</b> aur <b>Client Secret</b> mile, neeche paste karke Save karo, phir <b>▶ YouTube jodo</b> dabao aur channel chuno.</li></ol></details>
+  <div class="grid2" style="margin-top:8px"><div><label>Google Client ID</label><input id="ytId" value="${esc(s.yt_client_id||'')}" placeholder="...apps.googleusercontent.com"></div>
+  <div><label>Client Secret ${s.yt_secret_set?'<small class="msg">(laga hai)</small>':''}</label><input id="ytSec" type="password" autocomplete="off" placeholder="GOCSPX-..."></div></div>
+  <label style="margin-top:12px;display:flex;gap:10px;align-items:center"><input type="checkbox" id="ytAuto" style="width:20px;height:20px;flex:none" ${s.yt_auto?'checked':''}> Roz apne aap upload karo (jo video ready hai, purani wali pehle)</label>
+  <label>Kis time (India time, comma se alag)</label><input id="ytTimes" value="${esc(s.yt_auto_times||'')}" placeholder="12:30,19:30">
+  <label>Video kaisi jaaye</label><select id="ytPriv">${['public','unlisted','private'].map(v=>`<option value="${v}" ${s.yt_privacy===v?'selected':''}>${{public:'Public (sab dekhein)',unlisted:'Unlisted (link se)',private:'Private (sirf aap)'}[v]}</option>`).join('')}</select>
+  <div class="row" style="margin-top:10px;gap:8px"><button class="btn sm" id="ytSave">Save</button>${s.yt_client_id&&s.yt_secret_set?'<a class="btn sm" href="/api/youtube/auth">▶ YouTube jodo</a>':''}${s.yt_connected?'<button class="btn sec sm" id="ytUn">YouTube hatao</button>':''}</div></div>
  <div class="card"><h3>4 · Telegram bot</h3><p class="msg">Topic, preview aur HD video Telegram par aayenge. Wahin button dabake video banwao.</p>
   <div class="row">${s.tg_linked?'<span class="pill approved">✓ Telegram juda hai</span>':s.tg_token_set?'<span class="pill new">Token laga hai, ab bot se jodo</span>':'<span class="pill new">Abhi nahi juda</span>'}</div>
   <details style="margin-top:8px"><summary class="msg"><b>Kaise jodna hai? (2 minute)</b></summary><ol class="msg" style="padding-left:18px">
@@ -341,6 +375,10 @@ async function settings(){const M=$('#main');const [s,chs1]=await Promise.all([a
  $('#igSave').onclick=async()=>{const b={ig_user_id:$('#igId').value,ig_auto:$('#igAuto').checked,ig_auto_times:$('#igTimes').value};if($('#igTok').value.trim())b.ig_token=$('#igTok').value.trim();
   if(b.ig_auto&&!confirm('Auto-post on karne se har din '+b.ig_auto_times+' par ek ready video apne aap Instagram par chali jaayegi. Theek hai?'))return;
   try{await post(b);toast('Save ho gaya');settings()}catch(e){alert(e.message)}};
+ $('#ytSave').onclick=async()=>{const b={yt_client_id:$('#ytId').value,yt_auto:$('#ytAuto').checked,yt_auto_times:$('#ytTimes').value,yt_privacy:$('#ytPriv').value};if($('#ytSec').value.trim())b.yt_client_secret=$('#ytSec').value.trim();
+  if(b.yt_auto&&!confirm('Auto-upload on karne se har din '+b.yt_auto_times+' par ek ready video apne aap YouTube par jaayegi. Theek hai?'))return;
+  try{await post(b);toast('Save ho gaya');settings()}catch(e){alert(e.message)}};
+ if($('#ytUn'))$('#ytUn').onclick=async()=>{if(confirm('YouTube hatana hai?')){await post({yt_unlink:true});settings()}};
  $('#tgSave').onclick=async()=>{const t=$('#tgTok').value.trim();if(!t)return toast('Token daalo');try{await post({tg_token:t});toast('Token save ho gaya');settings()}catch(e){alert(e.message)}};
  if($('#tgLink'))$('#tgLink').onclick=async()=>{$('#tgRes').textContent='...';try{const r=await api('/api/telegram/link');if(!r.link)throw new Error('Bot nahi mila, token check karo');window.open(r.link,'_blank');$('#tgRes').textContent='Telegram mein Start dabao, phir ye page refresh karo'}catch(e){$('#tgRes').textContent='✗ '+e.message}};
  if($('#tgNotify'))$('#tgNotify').onchange=async e=>{await post({tg_notify:e.target.checked});toast('Save ho gaya')};
