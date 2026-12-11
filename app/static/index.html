@@ -212,7 +212,8 @@ async function detail(id){const M=$('#main');const s=await api('/api/scripts/'+i
    const r=await api(`/api/scripts/${id}/render`,{method:'POST',body:fd});watch(r.job,id)}catch(e){m.className='msg err';m.textContent=e.message.includes('ZIP upload')?'Pehle images daalo (upar wale box mein).':e.message}};
  $('#pv').onclick=()=>start('preview');
  const showVid=j=>{$('#vid').innerHTML=`<video src="/api/jobs/${j.id}/video" controls playsinline preload="metadata"></video>
-  ${j.kind==='final'?`<div class="row" style="margin-top:10px"><a class="btn" href="/api/jobs/${j.id}/video?dl=1">⬇ HD video download</a></div><p class="msg">${j.model?'Aawaz model: <b>'+esc(j.model)+'</b> · ':''}Ab step 5: Instagram par post karo.</p>`
+  ${j.kind==='final'?`<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><a class="btn" href="/api/jobs/${j.id}/video?dl=1">⬇ HD video download</a><a class="btn sec" href="/api/jobs/${j.id}/thumb?dl=1">🖼 Thumbnail download</a></div>
+  <img src="/api/jobs/${j.id}/thumb" alt="thumbnail" loading="lazy" style="width:150px;border-radius:12px;margin-top:10px;display:block" onerror="this.style.display='none'"><p class="msg">${j.model?'Aawaz model: <b>'+esc(j.model)+'</b> · ':''}Ab step 5: Instagram par post karo.</p>`
    :`<p class="msg">Yeh chhota preview hai. Theek hai?</p><div class="row"><button class="btn" id="fn">✓ Theek hai, HD video banao</button><a class="btn sec" href="/api/jobs/${j.id}/video?dl=1">Preview download</a></div><p class="msg">Kuch galat hai? Step 3 mein images badal ke phir preview banao.</p>`}`;
   if($('#fn'))$('#fn').onclick=()=>{$('#vid').innerHTML='<p class="msg">HD video ban raha hai... (5-10 min)</p>';start('final')}};
  const STG={queued:'Line mein hai',images:'Images check ho rahi hain',voice:'Aawaz ban rahi hai',prepare:'Taiyaari',sound:'Music mila rahe hain',render:'Video ban raha hai',done:'Ho gaya'};

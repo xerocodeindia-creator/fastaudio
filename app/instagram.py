@@ -104,8 +104,15 @@ def publish(pid):
     if not uid or not tok:
         raise RuntimeError("Settings mein Instagram User ID aur Access Token daalo")
     db.ex("update posts set status='posting', error=null where id=?", (pid,))
+    extra = {}
+    try:
+        from .engine import thumb
+        if thumb.for_job(db.q("select * from jobs where id=?", (p["job_id"],), one=True)):
+            extra["cover_url"] = f"{PUBLIC_BASE}/pub/thumb/{p['job_id']}/{video_sig(p['job_id'])}.jpg"
+    except Exception:  # noqa: BLE001
+        pass
     c = _call("POST", f"{uid}/media", tok, media_type="REELS", video_url=public_video_url(p["job_id"]),
-              caption=p["caption"] or "", share_to_feed="true")
+              caption=p["caption"] or "", share_to_feed="true", **extra)
     cid = c["id"]
     db.ex("update posts set container=? where id=?", (cid, pid))
     for _ in range(90):  # up to ~7.5 min for Instagram to process the video

@@ -7,8 +7,18 @@ import numpy as np
 from PIL import Image
 
 SITE = os.path.join(os.path.dirname(__file__), "glsite")
-_state = {"pw": None, "browser": None, "page": None, "ok": None, "tid": None}
+_tl = threading.local()   # one headless browser per thread (worker thread, thumbnail requests...)
 _lock = threading.Lock()
+
+
+class _S(dict):
+    pass
+
+
+def _st():
+    if not hasattr(_tl, "s"):
+        _tl.s = _S(pw=None, browser=None, page=None, ok=None, tid=threading.get_ident())
+    return _tl.s
 DISABLED = os.environ.get("REEL_GL", "1") == "0"
 
 
@@ -29,32 +39,39 @@ def _start():
     pg.route("http://gl.local/**", route)
     pg.goto("http://gl.local/index.html")
     pg.wait_for_function("window.glReady === true", timeout=30000)
-    _state.update(pw=pw, browser=br, page=pg, ok=True, tid=threading.get_ident())
+    _st().update(pw=pw, browser=br, page=pg, ok=True)
 
 
 def available():
     if DISABLED:
         return False
-    if _state["ok"] is None or (_state["ok"] and _state["tid"] != threading.get_ident()):
+    st = _st()
+    if st["ok"] is None:
         try:
-            if _state["ok"] and _state["tid"] != threading.get_ident():
-                stop()
             _start()
         except Exception as e:  # noqa: BLE001
             print("GL renderer not available:", e)
-            _state["ok"] = False
-    return bool(_state["ok"])
+            st["ok"] = False
+    return bool(st["ok"])
+
+
+def disable_here():
+    """Never start a browser in this thread (web request threads): the CPU painter is used instead."""
+    st = _st()
+    if st["ok"] is None:
+        st["ok"] = False
 
 
 def stop():
+    st = _st()
     try:
-        if _state["browser"]:
-            _state["browser"].close()
-        if _state["pw"]:
-            _state["pw"].stop()
+        if st["browser"]:
+            st["browser"].close()
+        if st["pw"]:
+            st["pw"].stop()
     except Exception:  # noqa: BLE001
         pass
-    _state.update(pw=None, browser=None, page=None, ok=None, tid=None)
+    st.update(pw=None, browser=None, page=None, ok=None)
 
 
 _EMI = ("win", "led", "scr", "light", "lamp", "atms", "w")
@@ -90,8 +107,7 @@ def render(canvas, corners, colors, names, cx, base_y, scale, yaw, cam_h, pitch,
     for q in panels:
         key, url = _panel_url(q["img"])
         payload["panels"].append({"key": key, "url": url, "quad": q["quad"]})
-    with _lock:
-        url = _state["page"].evaluate("p => window.renderFrame(p)", payload)
+    url = _st()["page"].evaluate("p => window.renderFrame(p)", payload)
     im = Image.open(io.BytesIO(base64.b64decode(url.split(",", 1)[1]))).convert("RGBA")
     a = np.asarray(im, np.uint8)
     m = a[..., 3:4].astype(np.float32) / 255.0 * alpha

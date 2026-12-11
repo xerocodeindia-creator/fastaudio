@@ -38,6 +38,12 @@ def _run(job_id):
         db.ex("update jobs set status='done', stage='done', progress=1, video=?, finished=?, model=? where id=?",
               (r["video"], db.now(), model, job_id))
         db.ex("update scripts set status=? where id=?", ("video" if j["kind"] == "final" else "preview", s["id"]))
+        if j["kind"] == "final":
+            try:
+                from .engine import thumb
+                thumb.for_job(db.q("select * from jobs where id=?", (job_id,), one=True))
+            except Exception:  # noqa: BLE001
+                traceback.print_exc()
     except pipeline.JobError as e:
         db.ex("update jobs set status='error', error=?, finished=? where id=?", (str(e), db.now(), job_id))
     except Exception as e:

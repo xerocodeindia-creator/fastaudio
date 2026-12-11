@@ -31,7 +31,7 @@ def _req(method, params=None, files=None, timeout=60):
                 v = json.dumps(v)
             body += f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"\r\n\r\n{v}\r\n".encode()
         for k, (fname, data) in files.items():
-            body += f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"; filename=\"{fname}\"\r\nContent-Type: video/mp4\r\n\r\n".encode() + data + b"\r\n"
+            body += f"--{bnd}\r\nContent-Disposition: form-data; name=\"{k}\"; filename=\"{fname}\"\r\nContent-Type: {'image/jpeg' if fname.endswith('.jpg') else 'video/mp4'}\r\n\r\n".encode() + data + b"\r\n"
         body += f"--{bnd}--\r\n".encode()
         req = urllib.request.Request(url, data=body, headers={"Content-Type": f"multipart/form-data; boundary={bnd}"})
     else:
@@ -120,6 +120,11 @@ def on_job(job_id):
             send(cap + "\n\n(Video 50 MB se badi hai, website se download karo)", rows); return
         _req("sendVideo", {"chat_id": _chat(), "caption": cap[:1024], "supports_streaming": "true",
                            "reply_markup": _kb(rows)}, files={"video": (f"reel_{sid}.mp4", data)}, timeout=300)
+        if j["kind"] == "final":
+            tp = os.path.join(os.path.dirname(j["video"]), "thumb.jpg")
+            if os.path.exists(tp):
+                _req("sendDocument", {"chat_id": _chat(), "caption": "🖼 Thumbnail (Reels + Shorts)"},
+                     files={"document": (f"thumbnail_{sid}.jpg", open(tp, "rb").read())}, timeout=120)
     except Exception:  # noqa: BLE001
         traceback.print_exc()
 

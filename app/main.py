@@ -650,6 +650,34 @@ def video(jid: int, dl: int = 0, _=Depends(user_or_api)):
                         filename=f"{name}_{os.path.basename(r['video'])}" if dl else None)
 
 
+@app.get("/api/jobs/{jid}/thumb")
+def job_thumb(jid: int, dl: int = 0, _=Depends(user_or_api)):
+    """Reels / Shorts cover (1080x1920), made on first request if the job has none yet."""
+    from .engine import thumb, gl
+    gl.disable_here()
+    j = db.q("select * from jobs where id=? and kind='final'", (jid,), one=True)
+    p = thumb.for_job(j) if j else None
+    if not p:
+        raise HTTPException(404)
+    t = db.q("select title from scripts where id=?", (j["script_id"],), one=True)
+    name = "".join(c for c in (t["title"] if t else "reel") if c.isalnum() or c in " -_").strip().replace(" ", "_")[:60] or "reel"
+    return FileResponse(p, media_type="image/jpeg", filename=f"{name}_thumbnail.jpg" if dl else None)
+
+
+@app.get("/pub/thumb/{jid}/{sig}.jpg")
+def public_thumb(jid: int, sig: str):
+    from . import instagram
+    from .engine import thumb, gl
+    gl.disable_here()
+    if not hmac.compare_digest(sig, instagram.video_sig(jid)):
+        raise HTTPException(404)
+    j = db.q("select * from jobs where id=? and kind='final'", (jid,), one=True)
+    p = thumb.for_job(j) if j else None
+    if not p:
+        raise HTTPException(404)
+    return FileResponse(p, media_type="image/jpeg")
+
+
 # ---------- reel -> script ----------
 TX_COLS = "id,url,src,status,stage,error,text,roman,lang,caption,author,duration,created,finished"
 
