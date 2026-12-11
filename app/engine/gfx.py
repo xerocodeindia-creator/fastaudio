@@ -436,7 +436,7 @@ def k_impact(img, d, sp, s, t, cues):
     from . import voxel, props
     tl = t - s
     c = col(sp.get("color"), "red")
-    t0 = min(cues[0] if cues else s + 0.55, s + 0.75)   # the slam never waits long
+    t0 = max(min(cues[0] if cues else s + 0.55, s + 0.75), s + 0.45)   # short close-up first, the slam never waits long
     th = t0 - s
     hero = props.name(sp.get("set")) if sp.get("set") else None
     # camera: close-up on the face -> whip back -> slow push-in + orbit
